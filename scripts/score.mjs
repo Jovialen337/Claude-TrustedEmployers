@@ -182,7 +182,11 @@ const API_KEY = /sk-ant-[A-Za-z0-9_-]{10}/;
 const allowed = JSON.parse(
   readFileSync(path.join(root, 'scripts', 'personvern-tillatt.json'), 'utf8'),
 ).tillatt;
+// .score/runde-<n>.json is this script's own output: it copies the round's findings file,
+// which is scanned (and must be on the list) in its own right. Scanning the copy would only ask
+// for a new list entry every round, for text that has already been checked once.
 const privacyScope = (file) =>
+  !/^\.score\/runde-\d+\.json$/.test(file) &&
   !file.startsWith('docs/lovtekst/') &&
   !file.startsWith('dist/') &&
   file !== 'package-lock.json' &&
