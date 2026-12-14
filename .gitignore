@@ -18,3 +18,6 @@ next-env.d.ts
 !docs/**/*.pdf
 coverage/
 .DS_Store
+
+# Debugging score runs (npm run score -- --rask). Not part of the round record.
+.score/rask.json
