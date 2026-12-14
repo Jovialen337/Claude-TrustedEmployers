@@ -13,6 +13,7 @@ import { hasApiKey } from '@/extraction/claude';
 import { maskedPreview } from '@/extraction/extract';
 import { extractPdfText, isImage, isPdf } from '@/extraction/pdfText';
 import { storedDocumentFrom } from '@/extraction/toDomain';
+import { decodeTextBytes } from '@/privacy/decode';
 import { maskPersonalData } from '@/privacy/mask';
 
 export const dynamic = 'force-dynamic';
@@ -74,7 +75,7 @@ export async function POST(request: Request) {
       );
     }
   } else {
-    text = new TextDecoder().decode(bytes);
+    text = decodeTextBytes(bytes);
     readAs = 'tekst';
   }
 

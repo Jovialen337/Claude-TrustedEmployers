@@ -321,7 +321,12 @@ const dimensions = [
       ['Ingen personopplysninger utenfor den godkjente listen', facts.personvern.utenforListen.length === 0 ? 20 : 0, 20],
       ['Ingen foreldede unntak på listen', facts.personvern.foreldedeUnntak.length === 0 ? 5 : 0, 5],
       ['Ingen API-nøkkel i repoet', facts.personvern.nokkelIRepoet.length === 0 ? 15 : 0, 15],
-      ['Teksten kan ikke nå Claude umaskert', facts.maskering.maskedFirst && facts.maskering.omveier.length === 0 ? 20 : 0, 20],
+      ['Teksten kan ikke nå Claude umaskert', facts.maskering.maskedFirst && facts.maskering.omveier.length === 0 ? 10 : 0, 10],
+      [
+        'Maskeringen fjerner numrene den får, og lar resten stå',
+        p.maskering && p.maskering.lekket.length === 0 && p.maskering.endret.length === 0 ? 10 : 0,
+        10,
+      ],
       ['Virker uten API-nøkkel, og det er testet', facts.personvern.testerUtenNokkel ? 20 : 0, 20],
       ['Ingen .env sporet i git', facts.personvern.envSporet ? 0 : 20, 20],
     ],
@@ -365,7 +370,9 @@ const hardFail =
   facts.typecheck.ok === false ||
   p.determinisme?.likeKjoringer === false ||
   facts.personvern.utenforListen.length > 0 ||
-  facts.personvern.nokkelIRepoet.length > 0;
+  facts.personvern.nokkelIRepoet.length > 0 ||
+  // Et nummer maskeringen slipper gjennom er en lekkasje, ikke et poengtap.
+  (p.maskering?.lekket?.length ?? 0) > 0;
 
 const verdict =
   vetoes.length > 0 || hardFail || total < 75

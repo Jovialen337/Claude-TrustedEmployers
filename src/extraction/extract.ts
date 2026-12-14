@@ -10,7 +10,7 @@
  * unit tested without a network or an API key.
  */
 import type { z } from 'zod';
-import { maskPersonalData, type Redaction } from '../privacy/mask';
+import { containsPersonalData, maskPersonalData, type Redaction } from '../privacy/mask';
 import { buildPrompt, schemaHint } from './prompts';
 import type { ExtractionKind } from './schemas';
 
@@ -84,6 +84,16 @@ export async function extractStructured<T>(options: {
 }): Promise<ExtractionOutcome<T>> {
   const maxAttempts = options.maxAttempts ?? 2;
   const masked = maskPersonalData(options.text);
+  // The masking is meant to leave nothing, so this should never fire. It is here so that if a
+  // pattern ever misses, nothing is sent at all — not something that looked masked.
+  if (containsPersonalData(masked.text)) {
+    throw new ExtractionError(
+      'Vi fant noe som ligner et fødselsnummer eller kontonummer, men klarte ikke å fjerne det. ' +
+        'Derfor er ingenting sendt. Lagre dokumentet som PDF og prøv igjen, eller skriv inn opplysningene selv.',
+      0,
+      null,
+    );
+  }
   const prompt = buildPrompt(
     options.kind,
     options.image !== undefined && masked.text.trim() === ''

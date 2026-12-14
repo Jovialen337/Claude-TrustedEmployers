@@ -36,7 +36,8 @@ videre.
 
 **Harde feil** (gir IKKE GODKJENT uansett sum): tester som feiler, typecheck som feiler, to
 like kjøringer som gir ulikt svar, personopplysninger utenfor den godkjente listen, en
-API-nøkkel i repoet.
+API-nøkkel i repoet, et oppdiktet nummer som slipper gjennom maskeringen i sonden
+(`scripts/score-probe.ts`, «maskering»).
 
 **Veto** er forbeholdt det appen aldri skal gjøre, og settes bare av portvakten, på et funn
 som er reprodusert:

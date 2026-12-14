@@ -196,6 +196,22 @@ plus 1 488,75 kr in hours never given and 630,00 kr of feriepenger to check. ✔
   to the API that skips it. A test asserts that a fødselsnummer and an account number in the
   source text are absent from what the transport receives, and that the employer, rates and
   amounts survive.
+- **2026-12-14 — Masking matches what a person reads as a number, not one way of writing it.**
+  Scoring round 1 found numbers that reached the prompt: a text file saved as UTF-16 (Excel's
+  «Unicode-tekst»), decoded as UTF-8 with a NUL after every digit; an account number written
+  with hyphens or as 4 + 7 digits; groups separated by a no-break or thin space; a number tight
+  against a letter. Three changes, each enough for some of those cases on its own:
+  `decodeTextBytes` reads the byte order mark (and UTF-16 without one); `maskPersonalData`
+  first removes control characters and maps every kind of space and dash to the plain one; and
+  the patterns are bounded by «not a digit» instead of a word boundary. Two less common shapes
+  (a fødselsnummer as `01.01.90 12345`, an account number as 4 + 4 + 3) are taken only when
+  their control digits are right. A net for *any* eleven digits in *any* grouping was tried and
+  rejected: «1.1.2026-15.1.2026» passes the account-number check, and so would three columns of
+  amounts. Finally, `extractStructured` refuses to send at all if anything identifiable is still
+  in the masked text.
+  `npm run score` now measures this by running eleven hostile inputs through the real decoding
+  and masking, and six ordinary payslip lines that must come out unchanged. A leak there is a
+  hard failure. Before, the score only checked that masking came before the prompt in the code.
 - **2026-09-21 — Images cannot be masked, so they need explicit consent.** A photo or
   screenshot may show a fødselsnummer, and nothing in this app can remove it from an image.
   The route refuses image input until the user ticks a box that says so in plain Norwegian,

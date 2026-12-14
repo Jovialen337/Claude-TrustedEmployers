@@ -10,6 +10,7 @@ import {
   storedDocumentFrom,
   type Proposal,
 } from '@/extraction/toDomain';
+import { decodeTextBytes } from '@/privacy/decode';
 import { describeRedactions } from '@/privacy/mask';
 import { readWorkspace } from '@/storage/workspaceStore';
 import type { DocumentRef } from '@/domain/schemas';
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
     );
   } else {
     // Plain text, CSV and the like: read as text so it can be masked like a PDF.
-    text = new TextDecoder().decode(bytes);
+    text = decodeTextBytes(bytes);
   }
 
   const documentRef: DocumentRef = {

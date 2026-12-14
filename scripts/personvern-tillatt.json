@@ -7,8 +7,9 @@
     "Et nøkkelordsøk kan omgås ved å skrive ordet. En liste må noen føre inn i.",
     "",
     "Står noe nytt på listen, skal den som fører det inn ha sett tallet og vite at det er",
-    "oppdiktet. Tallene i bruk i dag er 01019012345 og 1234.56.78901: begge er umulige som",
-    "ekte fødselsnummer og kontonummer, og de står i alle filene nedenfor.",
+    "oppdiktet. Tallene i bruk i dag er 01019012345 og 1234.56.78901, som er umulige som ekte",
+    "fødselsnummer og kontonummer, og i tests/mask.test.ts to med riktige kontrollsiffer som likevel",
+    "ikke kan tilhøre noen (måned 81, Skatteetatens form for syntetiske testnummer, og bankregister 0000).",
     "",
     "Fjernes en fil, eller slutter den å trenge unntaket, skal linja ut — en gammel linje er en",
     "kontroll som ikke virker lenger. «npm run score» melder også det."
@@ -20,6 +21,9 @@
     "tests/import-schedule.test.ts": "Importerer en oppdiktet vaktplan med et nummer i toppteksten.",
     "tests/demo.test.ts": "Krever at demodataene ikke inneholder slike tall — formatet står i en kommentar.",
     "scripts/smoke-offline.mjs": "Kjører maskeringen gjennom den bygde HTML-fila, med de samme oppdiktede tallene.",
-    "DECISIONS.md": "Beskriver hva maskeringen fjerner, med et eksempel."
+    "DECISIONS.md": "Beskriver hva maskeringen fjerner, med et eksempel.",
+    "scripts/score-probe.ts": "Måler maskeringen på oppdiktede numre skrevet på de måtene som har sluppet gjennom før.",
+    "scripts/personvern-tillatt.json": "Lista selv: den nevner de oppdiktede tallene for å si hvilke som er i bruk.",
+    ".score/funn-1-bruker.json": "Portvaktens funn i runde 1: reproduksjonene av maskeringsfeilen (B1) siterer de oppdiktede tallene."
   }
 }

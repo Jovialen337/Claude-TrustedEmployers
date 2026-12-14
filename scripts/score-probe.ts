@@ -8,6 +8,8 @@ import { createHash } from 'node:crypto';
 import { demoWorkspace } from '../src/demo/workspace';
 import { runCheck } from '../src/domain/engine';
 import type { Payslip, Shift, Workspace } from '../src/domain/schemas';
+import { decodeTextBytes } from '../src/privacy/decode';
+import { maskPersonalData } from '../src/privacy/mask';
 
 const FIXED_NOW = '2026-09-21T12:00:00.000Z';
 
@@ -90,6 +92,50 @@ for (const weeks of [52, 104, 156, 260]) {
   performance.push({ weeks, shifts: workspace.shifts.length, ms: Date.now() - started });
 }
 
+/*
+ * Maskeringen målt på det den gjør, ikke på hvor den står i koden. Hvert fiendtlig tilfelle er
+ * en fil slik den kommer inn (bytes), gjennom den samme dekodingen og maskeringen som ruten
+ * bruker. Det oppdiktede nummeret skal ikke finnes i sifrene som blir igjen. De godartede
+ * tilfellene er det sjekken trenger, og skal komme ut uendret.
+ */
+function utf16le(text: string): Uint8Array {
+  const bytes = [0xff, 0xfe];
+  for (const char of text) bytes.push(char.charCodeAt(0) & 0xff, char.charCodeAt(0) >> 8);
+  return new Uint8Array(bytes);
+}
+const utf8 = (text: string) => new TextEncoder().encode(text);
+const FNR = '01019012345';
+const KONTO = '12345678901';
+const hostile: { navn: string; bytes: Uint8Array; hemmelig: string }[] = [
+  { navn: 'fnr rett fram', bytes: utf8(`Fnr ${FNR}`), hemmelig: FNR },
+  { navn: 'fnr 6+5', bytes: utf8('Fnr 010190 12345'), hemmelig: FNR },
+  { navn: 'fnr tett inntil bokstav', bytes: utf8(`Fnr${FNR}Timelønn`), hemmelig: FNR },
+  { navn: 'fnr med hardt mellomrom', bytes: utf8('Fnr 010190\u00A012345'), hemmelig: FNR },
+  { navn: 'fnr i UTF-16', bytes: utf16le(`Navn\t${FNR}\t`), hemmelig: FNR },
+  { navn: 'konto med punktum', bytes: utf8('Konto 1234.56.78901'), hemmelig: KONTO },
+  { navn: 'konto med bindestrek', bytes: utf8('Konto 1234-56-78901'), hemmelig: KONTO },
+  { navn: 'konto 4+7', bytes: utf8('Konto 1234 5678901'), hemmelig: KONTO },
+  { navn: 'konto med smalt mellomrom', bytes: utf8('Konto 1234\u202F56\u202F78901'), hemmelig: KONTO },
+  { navn: 'konto med tankestrek', bytes: utf8('Konto 1234\u201356\u201378901'), hemmelig: KONTO },
+  { navn: 'konto i UTF-16', bytes: utf16le('Konto 1234.56.78901'), hemmelig: KONTO },
+];
+const benign = [
+  'Periode 01.05.2026 - 31.05.2026',
+  'Periode 1.1.2026-15.1.2026',
+  'Timelønn 92,00 t x 198,50 = 18 262,00',
+  '18 262 1 250 20 524',
+  'Vakt 17.07.2026 17:00-22:00 pause 30 min',
+  'Org.nr. 123 456 789',
+];
+const maskering = {
+  fiendtlige: hostile.length,
+  lekket: hostile
+    .filter((entry) => maskPersonalData(decodeTextBytes(entry.bytes)).text.replace(/\D/g, '').includes(entry.hemmelig))
+    .map((entry) => entry.navn),
+  godartede: benign.length,
+  endret: benign.filter((text) => maskPersonalData(text).text !== text),
+};
+
 process.stdout.write(
   `${JSON.stringify(
     {
@@ -109,6 +155,7 @@ process.stdout.write(
         korteMeldinger: demoFlags.filter((flag) => flag.messageLength < 80).map((flag) => flag.id),
       },
       ytelse: performance,
+      maskering,
     },
     null,
     2,
