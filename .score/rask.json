@@ -1,8 +1,8 @@
 {
   "runde": "rask",
   "rask": true,
-  "tidspunkt": "2026-11-05T16:57:20.003Z",
-  "commit": "5ce3bfc",
+  "tidspunkt": "2026-12-14T19:57:27.689Z",
+  "commit": "2af63b3",
   "dom": "IKKE GODKJENT",
   "total": 77,
   "lavesteDimensjon": 0,
@@ -350,22 +350,22 @@
         {
           "weeks": 52,
           "shifts": 260,
-          "ms": 48
+          "ms": 20
         },
         {
           "weeks": 104,
           "shifts": 520,
-          "ms": 55
+          "ms": 33
         },
         {
           "weeks": 156,
           "shifts": 780,
-          "ms": 85
+          "ms": 57
         },
         {
           "weeks": 260,
           "shifts": 1300,
-          "ms": 173
+          "ms": 123
         }
       ]
     }
