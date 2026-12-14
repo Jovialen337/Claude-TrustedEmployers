@@ -204,6 +204,48 @@ describe('hviletid', () => {
     expect(flag.evidence.find((e) => e.label === 'Lengste friperiode som berører uka')!.value).toBe('47,0 t');
   });
 
+  it('flagger ikke en delt vakt når døgnet har 11 timer sammenhengende fri', () => {
+    // 07–11 og 15–19, neste dag 08–12: pausen på 4 t er ikke hvilen; 19 -> 07 gir 12 t.
+    const result = check({
+      shifts: [
+        shift('2026-08-17', '07:00', '11:00'),
+        shift('2026-08-17', '15:00', '19:00'),
+        shift('2026-08-18', '08:00', '12:00'),
+      ],
+      payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(12)])],
+    });
+    expect(flagsFor(result, 'rest_periods').filter((f) => f.id.includes('daglig'))).toHaveLength(0);
+  });
+
+  it('måler den lengste friperioden i døgnet ved delt vakt, og melder den én gang', () => {
+    // 07–12 og 16–23, neste dag 07–12: lengste sammenhengende fri er 23 -> 07 = 8 t.
+    const result = check({
+      shifts: [
+        shift('2026-08-17', '07:00', '12:00'),
+        shift('2026-08-17', '16:00', '23:00'),
+        shift('2026-08-18', '07:00', '12:00'),
+      ],
+      payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(17)])],
+    });
+    const daily = flagsFor(result, 'rest_periods').filter((f) => f.id.includes('daglig'));
+    expect(daily).toHaveLength(1);
+    expect(daily[0]!.title).toContain('8,0 t');
+    expect(daily[0]!.severity).toBe('bor_sjekkes');
+    expect(daily[0]!.message).toContain('delt vakt');
+  });
+
+  it('kaller ikke en hvile som fortsetter etter døgnets slutt en sannsynlig feil', () => {
+    // Én vakt 05:00–22:00: døgnet har bare 7 t fri igjen, men frien fortsetter etterpå.
+    const result = check({
+      contract: contract({ contractedHoursPerWeek: 17 }),
+      shifts: [shift('2026-08-17', '05:00', '22:00', { breakMinutes: 60 })],
+      payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(16)])],
+    });
+    const flag = flagsFor(result, 'rest_periods').find((f) => f.id.includes('daglig'))!;
+    expect(flag.title).toContain('7,0 t');
+    expect(flag.severity).toBe('bor_sjekkes');
+  });
+
   it('flagger ikke to vakter med god nok hvile', () => {
     const result = check({
       shifts: [shift('2026-08-17', '08:00', '14:00'), shift('2026-08-18', '08:00', '14:00')],
