@@ -3,13 +3,36 @@
  *
  * A temporary contract must state the basis for being temporary; without one, the position is
  * to be regarded as permanent. And after more than three years of continuous temporary
- * employment — on any basis, since the old four-year rule was dropped — the worker counts as
- * permanently employed.
+ * employment on the bases in § 14-9 andre ledd bokstav a and b (work of a temporary nature,
+ * vikariat) the worker counts as permanently employed. The three-year rule does not cover
+ * praksisarbeid, arbeidsmarkedstiltak or idrett (bokstav c–e), nor a tariff agreement under
+ * fjerde ledd. For work of a temporary nature begun before 1 January 2024, a transitional rule
+ * keeps the old limit of four years.
  */
 import type { Flag } from '../schemas';
 import { daysBetween, formatDateLong } from '../time';
 import { buildFlag, contractRef, ev, numberParam } from './helpers';
 import type { RuleContext, RuleFn } from './types';
+
+type Basis = 'midlertidig_karakter' | 'vikariat' | 'utenfor_treaarsregelen' | 'ukjent';
+
+/**
+ * What the contract's own words say the basis is. The field is free text, so this reads it
+ * only where it is plain, and leaves everything else as «ukjent» — which keeps the flag, with
+ * the condition spelled out, rather than guessing it away.
+ */
+export function temporaryBasisKind(text: string | null): Basis {
+  if (text === null || text.trim() === '') return 'ukjent';
+  const basis = text.toLowerCase();
+  if (/bokstav\s*[cde]\b|praksis|arbeidsmarkedstiltak|\bnav\b|idrett|trener|dommer|kunstnerisk|forskning|tariffavtale/.test(basis)) {
+    return 'utenfor_treaarsregelen';
+  }
+  if (/bokstav\s*b\b|vikar/.test(basis)) return 'vikariat';
+  if (/bokstav\s*a\b|midlertidig karakter|sesong|prosjekt|engasjement|toppbelastning/.test(basis)) {
+    return 'midlertidig_karakter';
+  }
+  return 'ukjent';
+}
 
 export const temporaryEmployment: RuleFn = (context: RuleContext): Flag[] => {
   const contract = context.contract;
@@ -45,6 +68,19 @@ export const temporaryEmployment: RuleFn = (context: RuleContext): Flag[] => {
   }
 
   /* --------------------------------- treårsregelen (§ 14-9 sjuende ledd) */
+  const basis = temporaryBasisKind(contract.temporaryBasis);
+  // Praksisarbeid, arbeidsmarkedstiltak, idrett og tariffavtale etter fjerde ledd: sjuende ledd
+  // gjelder ikke, så det er ingenting å telle opp mot.
+  if (basis === 'utenfor_treaarsregelen') return flags;
+
+  const transitionYear = numberParam(context.rule, 'transition_year', 2024);
+  const yearsBeforeTransition = numberParam(context.rule, 'years_to_permanent_before_transition', 4);
+  const startedBeforeTransition = contract.startDate < `${transitionYear}-01-01`;
+  // Overgangsregelen gjelder arbeid av midlertidig karakter. Vet vi ikke grunnlaget, kan den gjelde.
+  const transitionApplies = startedBeforeTransition && basis === 'midlertidig_karakter';
+  const transitionMayApply = startedBeforeTransition && basis === 'ukjent';
+  const limitYears = transitionApplies ? yearsBeforeTransition : yearsToPermanent;
+
   const servedDays = daysBetween(contract.startDate, range.end);
   const servedYears = servedDays / 365.25;
 
@@ -55,28 +91,43 @@ export const temporaryEmployment: RuleFn = (context: RuleContext): Flag[] => {
    * Datoen skal være den samme dagen tre år etter.
    */
   const [startYear, startMonth, startDay] = contract.startDate.split('-');
-  const anniversary = `${Number(startYear) + yearsToPermanent}-${startMonth}-${startDay}`;
+  const anniversary = `${Number(startYear) + limitYears}-${startMonth}-${startDay}`;
 
   if (range.end > anniversary) {
+    const condition =
+      basis === 'ukjent'
+        ? `Det gjelder når grunnlaget er arbeid av midlertidig karakter eller vikariat (eller begge), ` +
+          `ikke praksisarbeid, arbeidsmarkedstiltak eller idrett. Vi kan ikke lese grunnlaget sikkert ` +
+          `ut av kontrakten, så sjekk hva den sier. `
+        : '';
+    const transition = transitionApplies
+      ? `Du ble ansatt før 1. januar ${transitionYear} for arbeid av midlertidig karakter, og da gjelder ` +
+        `fortsatt den gamle grensen på ${yearsBeforeTransition} år. `
+      : transitionMayApply
+        ? `Begynte du før 1. januar ${transitionYear} på grunn av at arbeidet var av midlertidig karakter, ` +
+          `gjelder fortsatt den gamle grensen på ${yearsBeforeTransition} år, og da er du ikke over den ennå ` +
+          `hvis du har vært ansatt i under ${yearsBeforeTransition} år. `
+        : '';
     flags.push(
       buildFlag(context, {
         key: 'treaarsregelen',
         severity: 'bor_sjekkes',
-        title: `Du har vært midlertidig ansatt i over ${yearsToPermanent} år`,
+        title: `Du har vært midlertidig ansatt i over ${limitYears} år`,
         periodLabel: 'Hele perioden',
         periodStart: range.start,
         periodEnd: range.end,
         message:
           `Du har vært ansatt siden ${formatDateLong(contract.startDate)}, altså mer enn ` +
-          `${yearsToPermanent} år. Har du vært sammenhengende midlertidig ansatt i mer enn ` +
-          `${yearsToPermanent} år, regnes du som fast ansatt — uansett hva grunnlaget for midlertidigheten ` +
-          `var. Vi vet ikke om ansettelsen har vært sammenhengende, så sjekk det selv: ferie og korte ` +
-          `avbrudd bryter normalt ikke sammenhengen. Ta det opp skriftlig, og kontakt fagforeningen din ` +
-          `hvis du blir møtt med nei.`,
+          `${limitYears} år. Har du vært sammenhengende midlertidig ansatt i mer enn ` +
+          `${limitYears} år, regnes du som fast ansatt. ${condition}${transition}` +
+          `Vi vet ikke om ansettelsen har vært sammenhengende, så sjekk det selv: fravær trekkes ikke ` +
+          `fra, og korte avbrudd bryter normalt ikke sammenhengen. Ta det opp skriftlig, og kontakt ` +
+          `fagforeningen din hvis du blir møtt med nei.`,
         evidence: [
           ev('Ansatt fra', formatDateLong(contract.startDate)),
           ev('Så langt vi ser', `${Math.floor(servedYears)} år og ${Math.round((servedYears % 1) * 12)} måneder`),
-          ev('Grensen i loven', `${yearsToPermanent} år`),
+          ev('Grunnlag i kontrakten', contract.temporaryBasis?.trim() || 'Ikke oppgitt'),
+          ev('Grensen i loven', `${limitYears} år`),
         ],
         amountOre: null,
         documentRefs: contractRef(context),

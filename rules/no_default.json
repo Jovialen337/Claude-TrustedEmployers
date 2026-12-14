@@ -240,10 +240,12 @@
       "id": "temporary_employment",
       "enabled": true,
       "title": "Midlertidig ansettelse",
-      "explanation": "Er du midlertidig ansatt, skal avtalen være skriftlig og oppgi grunnlaget for midlertidigheten. Mangler grunnlaget, skal stillingen som hovedregel regnes som fast. Har du vært sammenhengende midlertidig ansatt i mer enn tre år, regnes du som fast ansatt — uansett hva grunnlaget var. Den gamle fireårsregelen gjelder ikke lenger.",
+      "explanation": "Er du midlertidig ansatt, skal avtalen være skriftlig og oppgi grunnlaget for midlertidigheten. Mangler grunnlaget, skal stillingen som hovedregel regnes som fast. Har du vært sammenhengende midlertidig ansatt i mer enn tre år for arbeid av midlertidig karakter eller som vikar, regnes du som fast ansatt. Det gjelder ikke praksisarbeid, arbeidsmarkedstiltak eller idrett. Begynte du før 1. januar 2024 på grunn av at arbeidet var av midlertidig karakter, er grensen fortsatt fire år.",
       "severity": "bor_sjekkes",
       "params": {
-        "years_to_permanent": 3
+        "years_to_permanent": 3,
+        "years_to_permanent_before_transition": 4,
+        "transition_year": 2024
       },
       "sources": [
         {
@@ -256,7 +258,13 @@
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-9 sjuende ledd",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-9",
-          "note": "Arbeidstaker som har vært sammenhengende midlertidig ansatt i mer enn tre år, skal anses som fast ansatt."
+          "note": "Arbeidstaker som har vært sammenhengende midlertidig ansatt i mer enn tre år etter andre ledd bokstav a, b, tidligere f eller noen av disse i kombinasjon, skal anses som fast ansatt."
+        },
+        {
+          "law": "Arbeidstilsynet",
+          "paragraph": "Midlertidig ansettelse",
+          "url": "https://www.arbeidstilsynet.no/lonn-og-ansettelse/ansettelse/midlertidig-ansettelse/",
+          "note": "Overgangsregel ved lovendringen 1. januar 2024: for arbeidstakere som ble midlertidig ansatt før 1. januar 2024, begrunnet i at arbeidet er av midlertidig karakter, gjelder fortsatt en øvre grense på fire år. Overgangsregelen står ikke i lovteksten appen har lagret; den er gjengitt etter Arbeidstilsynet."
         },
         {
           "law": "Arbeidsmiljøloven",

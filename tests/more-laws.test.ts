@@ -169,6 +169,43 @@ describe('midlertidig ansettelse (§ 14-9)', () => {
     });
     expect(flagsFor(result, 'temporary_employment')).toHaveLength(0);
   });
+
+  const threeYearFlag = (temporaryBasis: string | null, startDate: string) =>
+    flagsFor(
+      check({
+        contract: contract({ employmentType: 'midlertidig', temporaryBasis, startDate }),
+        shifts: [shift('2026-08-17', '10:00', '16:00')],
+        payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(6)])],
+      }),
+      'temporary_employment',
+    ).find((f) => f.id.includes('treaarsregelen'));
+
+  it('sier ikke at praksisarbeid, arbeidsmarkedstiltak eller idrett blir fast etter tre år', () => {
+    // § 14-9 sjuende ledd gjelder bare «etter andre ledd bokstav a, b, tidligere f».
+    expect(threeYearFlag('Praksisarbeid (§ 14-9 andre ledd bokstav c)', '2022-06-01')).toBeUndefined();
+    expect(threeYearFlag('Arbeidsmarkedstiltak i regi av NAV', '2022-06-01')).toBeUndefined();
+    expect(threeYearFlag('Idrettstrener', '2022-06-01')).toBeUndefined();
+  });
+
+  it('bruker fortsatt fire år for midlertidig karakter fra før 2024', () => {
+    // Ansatt 1. januar 2023, data til 31. august 2026: 3 år og 8 måneder, under fire.
+    expect(threeYearFlag('Sesongarbeid, arbeid av midlertidig karakter', '2023-01-01')).toBeUndefined();
+    const flag = threeYearFlag('Sesongarbeid, arbeid av midlertidig karakter', '2022-06-01')!;
+    expect(flag.title).toContain('over 4 år');
+    expect(flag.message).toContain('gamle grensen på 4 år');
+    // En vikar fra samme tid har treårsgrensen.
+    expect(threeYearFlag('Vikar for fast ansatt', '2023-01-01')!.title).toContain('over 3 år');
+  });
+
+  it('sier hva regelen krever når grunnlaget ikke kan leses, og påstår aldri «uansett grunnlag»', () => {
+    const flag = threeYearFlag('Økt behov', '2023-01-01')!;
+    expect(flag.title).toContain('over 3 år');
+    expect(flag.message).toContain('midlertidig karakter eller vikariat');
+    expect(flag.message).toContain('ikke praksisarbeid');
+    expect(flag.message).toContain('gamle grensen på 4 år');
+    expect(flag.message).not.toContain('uansett');
+    expect(flag.evidence.map((e) => e.value)).toContain('Økt behov');
+  });
 });
 
 describe('minstelønn (allmenngjøringsloven)', () => {

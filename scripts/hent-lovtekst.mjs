@@ -51,7 +51,7 @@ const HENTBARE = [
       'arbeidsfri fra kl. 1800 dagen før en søn- eller helgedag og til kl. 2200',
       'Arbeid mellom kl. 2100 og kl. 0600 er nattarbeid',
       'jevnlig arbeider mer enn tre timer om natten',
-      'sammenhengende midlertidig ansatt i mer enn tre år',
+      'sammenhengende midlertidig ansatt i mer enn tre år etter andre ledd bokstav a, b, tidligere f',
       'Trekk i lønn og feriepenger kan ikke gjøres unntatt',
       // The three corrected citations rest on this ordering inside § 14-15.
       'Lønn i penger, herunder feriepenger og annen godtgjøring i penger, skal utbetales',
