@@ -24,6 +24,7 @@
     "DECISIONS.md": "Beskriver hva maskeringen fjerner, med et eksempel.",
     "scripts/score-probe.ts": "Måler maskeringen på oppdiktede numre skrevet på de måtene som har sluppet gjennom før.",
     "scripts/personvern-tillatt.json": "Lista selv: den nevner de oppdiktede tallene for å si hvilke som er i bruk.",
-    ".score/funn-1-bruker.json": "Portvaktens funn i runde 1: reproduksjonene av maskeringsfeilen (B1) siterer de oppdiktede tallene."
+    ".score/funn-1-bruker.json": "Portvaktens funn i runde 1: reproduksjonene av maskeringsfeilen (B1) siterer de oppdiktede tallene.",
+    ".score/funn-1.json": "Alle funnene i runde 1, slått sammen fra de tre portvaktfilene; siterer de samme oppdiktede tallene som funn-1-bruker.json."
   }
 }
