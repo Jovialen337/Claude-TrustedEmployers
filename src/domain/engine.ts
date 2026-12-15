@@ -9,6 +9,8 @@ import {
   effectiveShifts,
   monthBuckets,
   payslipSummary,
+  comparePayslips,
+  reconcilePayslips,
   plannedShifts,
   segmentsOf,
   spanTooLong,
@@ -217,9 +219,8 @@ export function runCheck(workspace: Workspace, options: RunCheckOptions = {}): C
     planned: segmentsOf(plannedShifts(workTimeShifts)),
     weeks,
     months,
-    summaries: [...workspace.payslips]
-      .sort((a, b) => a.periodStart.localeCompare(b.periodStart))
-      .map(payslipSummary),
+    summaries: reconcilePayslips(workspace.payslips),
+    payslipSummaries: [...workspace.payslips].sort(comparePayslips).map(payslipSummary),
     hourlyRateOre,
     contractedWeeklyHours,
     fullTimeHoursPerWeek: contract.fullTimeHoursPerWeek,

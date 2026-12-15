@@ -8,7 +8,7 @@
 import { formatKr, formatPercent, mulOre } from '../money';
 import type { Flag, PayslipCategory } from '../schemas';
 import { feriepengerRatePercent, withSource } from '../thresholds';
-import { buildFlag, contractRef, ev, numberParam, refsFromPayslip } from './helpers';
+import { buildFlag, contractRef, ev, numberParam, refsFromSummary } from './helpers';
 import type { RuleContext, RuleFn } from './types';
 
 /** Categories left out of our own feriepengegrunnlag estimate. */
@@ -25,7 +25,7 @@ export const feriepenger: RuleFn = (context: RuleContext): Flag[] => {
   const rateThreshold = feriepengerRatePercent(context.contract, context.rule);
   const rate = rateThreshold.value;
 
-  if (rateThreshold.belowStatutory && context.summaries.length > 0) {
+  if (rateThreshold.belowStatutory && context.payslipSummaries.length > 0) {
     flags.push(
       buildFlag(context, {
         key: 'sats-under-lovens-minimum',
@@ -48,7 +48,7 @@ export const feriepenger: RuleFn = (context: RuleContext): Flag[] => {
     );
   }
 
-  const stated = context.summaries.filter(
+  const stated = context.payslipSummaries.filter(
     (summary) => summary.payslip.feriepengerBasisOre !== null || summary.payslip.feriepengerAccruedOre !== null,
   );
 
@@ -69,7 +69,7 @@ export const feriepenger: RuleFn = (context: RuleContext): Flag[] => {
           `grunnlaget, og ${formatPercent(12)} hvis du har avtale om fem uker ferie. Spør arbeidsgiver om en ` +
           `oppstilling, og sjekk at grunnlaget stemmer med lønna du har fått.`,
         evidence: [
-          ev('Lønnsslipper vi har', String(context.summaries.length)),
+          ev('Lønnsslipper vi har', String(context.payslipSummaries.length)),
           ev('Sats vi ville brukt', formatPercent(rate)),
         ],
         amountOre: null,
@@ -121,7 +121,7 @@ export const feriepenger: RuleFn = (context: RuleContext): Flag[] => {
                 resultOre: null,
               },
         amountOre: difference > 0 ? difference : null,
-        documentRefs: [...refsFromPayslip(summary.payslip), ...contractRef(context)],
+        documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
       }),
     );
   }
@@ -131,7 +131,7 @@ export const feriepenger: RuleFn = (context: RuleContext): Flag[] => {
   const statedBasis = latest.payslip.feriepengerBasisOre;
   if (statedBasis !== null) {
     const year = latest.payslip.periodEnd.slice(0, 4);
-    const sameYear = context.summaries.filter((summary) => summary.payslip.periodEnd.slice(0, 4) === year);
+    const sameYear = context.payslipSummaries.filter((summary) => summary.payslip.periodEnd.slice(0, 4) === year);
     const ourBasis = sameYear.reduce(
       (sum, summary) =>
         sum +
@@ -162,7 +162,7 @@ export const feriepenger: RuleFn = (context: RuleContext): Flag[] => {
             ev('Holdt utenfor', 'Feriepenger og linjer merket «Annet» (for eksempel utlegg)'),
           ],
           amountOre: null,
-          documentRefs: refsFromPayslip(latest.payslip),
+          documentRefs: refsFromSummary(latest),
         }),
       );
     }

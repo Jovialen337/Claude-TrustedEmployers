@@ -30,7 +30,8 @@ import {
   ev,
   isComplete,
   numberParam,
-  refsFromPayslip,
+  overlapCaveat,
+  refsFromSummary,
   refsFromSegments,
   hoursTimesRateCalculation,
 } from './helpers';
@@ -177,6 +178,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
 
   /** Extra overtime that only shows up when the whole week is added together. */
   const extraWeeklyByWeek = new Map<string, number>();
+  const extraWeeklyByDate = new Map<DateStr, number>();
   const overtimeByWeek = new Map<string, number>();
   const merarbeidByWeek = new Map<string, number>();
 
@@ -189,7 +191,29 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
     const total = Math.max(dailyInWeek, weeklyExcess);
 
     overtimeByWeek.set(week.key, total);
-    extraWeeklyByWeek.set(week.key, roundHours(total - dailyInWeek));
+    const extra = roundHours(total - dailyInWeek);
+    extraWeeklyByWeek.set(week.key, extra);
+
+    /*
+     * The hours over the weekly limit are the week's last hours, so they belong to the days
+     * at the end of it. Counting them per day, not per week, keeps them when the week runs
+     * across two pay periods: a week from Monday 30 March to Friday 3 April used to fall
+     * outside both the March and the April payslip, and its overtime was never asked for.
+     */
+    let remaining = extra;
+    const daysInWeek = [...new Set(
+      context.effective.filter((s) => isWithin(s.date, week.start, week.end)).map((s) => s.date),
+    )].sort().reverse();
+    for (const date of daysInWeek) {
+      if (remaining <= 0) break;
+      const dayHours =
+        context.effective.filter((s) => s.date === date).reduce((sum, s) => sum + s.workedMinutes, 0) / 60;
+      const alreadyDaily = excesses.find((entry) => entry.date === date)?.excessHours ?? 0;
+      const take = Math.min(remaining, Math.max(0, roundHours(dayHours - alreadyDaily)));
+      if (take <= 0) continue;
+      extraWeeklyByDate.set(date, roundHours((extraWeeklyByDate.get(date) ?? 0) + take));
+      remaining = roundHours(remaining - take);
+    }
 
     const withinNormal = Math.min(week.workedHours, weeklyLimit);
     const merarbeid = Math.max(0, roundHours(withinNormal - context.contractedWeeklyHours));
@@ -203,15 +227,21 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
     const dailyInPeriod = excesses
       .filter((entry) => isWithin(entry.date, periodStart, periodEnd))
       .reduce((sum, entry) => sum + entry.excessHours, 0);
-    const extraWeekly = context.weeks
-      .filter((week) => week.start >= periodStart && week.end <= periodEnd)
-      .reduce((sum, week) => sum + (extraWeeklyByWeek.get(week.key) ?? 0), 0);
+    const extraWeekly = [...extraWeeklyByDate.entries()]
+      .filter(([date]) => isWithin(date, periodStart, periodEnd))
+      .reduce((sum, [, hours]) => sum + hours, 0);
 
     const computed = roundHours(dailyInPeriod + extraWeekly);
     if (computed <= tolerance) continue;
 
     const missing = roundHours(computed - summary.paidOvertimeHours);
     if (missing <= tolerance) continue;
+
+    const overlap = overlapCaveat(summary, OVERTIME_CATEGORIES);
+    const unknownOvertime = summary.hoursUnknown.filter((line) =>
+      (OVERTIME_CATEGORIES as readonly string[]).includes(line.category),
+    );
+    const uncertain = overlap.uncertain || unknownOvertime.length > 0;
 
     const calculation = hoursTimesRateCalculation(missing, rate, {
       factor: supplementPercent / 100,
@@ -230,6 +260,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
     flags.push(
       buildFlag(context, {
         key: summary.payslip.id,
+        ...(uncertain ? { severity: 'bor_sjekkes' as const } : {}),
         title: 'Overtidstillegg mangler',
         periodLabel: summary.label,
         periodStart,
@@ -240,8 +271,14 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
           `${formatPercent(supplementPercent)} tillegg på toppen av vanlig timelønn ` +
           `(${supplement.label}). ` +
           `Her er bare selve tillegget regnet med — er timene heller ikke betalt som vanlige timer, ` +
-          `kommer grunnlønna i tillegg (se «Er alle timene du jobbet betalt?»).`,
+          `kommer grunnlønna i tillegg (se «Er alle timene du jobbet betalt?»).` +
+          (unknownOvertime.length > 0
+            ? ` ${unknownOvertime.map((line) => `«${line.label}»`).join(', ')} har beløp, men ingen timer, ` +
+              `så vi vet ikke hvor mange overtidstimer som er betalt der. Skriv inn timene for en sikker sjekk.`
+            : ''),
         evidence: [
+          ...unknownOvertime.map((line) => ev(`${line.label} (uten timer)`, formatKr(line.amountOre))),
+          ...overlap.evidence,
           ev('Grense per arbeidsdøgn', withSource(formatHours(dailyLimit), daily)),
           ev('Grense per uke', withSource(formatHours(weeklyLimit), weekly)),
           ev('Overtid vi regner ut', formatHours(computed)),
@@ -253,7 +290,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
         ],
         calculation,
         amountOre: calculation.resultOre,
-        documentRefs: [...refsFromPayslip(summary.payslip), ...contractRef(context)],
+        documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
       }),
     );
   }
@@ -294,7 +331,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
             resultOre: amountOre,
           },
           amountOre,
-          documentRefs: [...refsFromPayslip(summary.payslip), ...contractRef(context)],
+          documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
         }),
       );
     }
@@ -335,7 +372,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
         ],
         calculation,
         amountOre: calculation.resultOre,
-        documentRefs: [...refsFromPayslip(summary.payslip), ...contractRef(context)],
+        documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
       }),
     );
   }

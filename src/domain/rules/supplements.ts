@@ -5,16 +5,18 @@
  * tariff agreement, so this rule uses only the windows and rates the user has entered from
  * their own papers. With nothing entered, it says so instead of guessing a rate.
  */
-import { categoryAmountOre, explainedByPreviousPeriod, supplementHours } from '../aggregate';
+import { categoryAmountOre, explainedByPreviousPeriod, followsDirectly, supplementHours, surplusForNext } from '../aggregate';
 import { formatHours, formatKr, formatPercent, hoursTimesRate, mulOre, roundHours } from '../money';
 import {
   CATEGORY_LABELS,
   SUPPLEMENT_CATEGORY_BY_KIND,
+  type DateStr,
   type Flag,
   type PayslipCategory,
   type Supplement,
 } from '../schemas';
-import { buildFlag, contractRef, ev, numberParam, refsFromPayslip } from './helpers';
+import { buildFlag, contractRef, ev, numberParam, overlapCaveat, refsFromSummary } from './helpers';
+import { addDays, isWithin } from '../time';
 import type { RuleContext, RuleFn } from './types';
 
 function expectedOre(supplement: Supplement, hours: number, hourlyRateOre: number): number {
@@ -85,16 +87,20 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
    * so the hours after midnight must not be claimed again here — the same reasoning as for
    * the hours themselves, see `carryInHours`. `context.summaries` is sorted by period start.
    */
-  let unexplainedPaidBefore = new Map<PayslipCategory, number>();
+  let previous: { end: DateStr; surplus: Map<PayslipCategory, number> } | null = null;
 
   for (const summary of context.summaries) {
     const { periodStart, periodEnd } = summary.payslip;
     const unexplainedPaidAfter = new Map<PayslipCategory, number>();
+    const surplusBefore =
+      previous !== null && followsDirectly(previous.end, periodStart) ? previous.surplus : new Map<PayslipCategory, number>();
 
     for (const [category, group] of byCategory) {
       let expected = 0;
       /** Of `expected`, the part belonging to a shift that started before this period. */
       let expectedCrossing = 0;
+      /** Tillegg after the period's end, on shifts that started inside it. */
+      let expectedCrossingOut = 0;
       const rows = [];
       /** How the expected amount was arrived at, kept for the calculation line. */
       const workings: string[] = [];
@@ -129,23 +135,35 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
         );
       }
 
+      for (const supplement of group) {
+        const outHours = roundHours(
+          supplementHours(
+            context.effective,
+            supplement,
+            addDays(periodEnd, 1),
+            addDays(periodEnd, 2),
+            (segment) => isWithin(segment.shift.date, periodStart, periodEnd),
+          ),
+        );
+        if (outHours > 0) expectedCrossingOut += expectedOre(supplement, outHours, context.hourlyRateOre);
+      }
+
       const paid = categoryAmountOre(summary, category);
-      unexplainedPaidAfter.set(category, Math.max(0, paid - expected));
+      const prepaid = Math.min(expectedCrossing, surplusBefore.get(category) ?? 0);
+      // The same ledger as for the hours (see `surplusForNext`): what this period paid beyond
+      // its own share, capped at what its shifts carried over the end.
+      unexplainedPaidAfter.set(category, Math.round(surplusForNext(paid, expected, prepaid, expectedCrossingOut)));
       if (expected <= 0) continue;
 
-      const carriedIn = Math.round(
-        explainedByPreviousPeriod(
-          expected - paid,
-          expectedCrossing,
-          unexplainedPaidBefore.get(category) ?? 0,
-        ),
-      );
+      const carriedIn = Math.round(explainedByPreviousPeriod(expected - paid, expectedCrossing, prepaid));
       const missing = expected - paid - carriedIn;
       if (missing <= tolerance) continue;
+      const overlap = overlapCaveat(summary, [category]);
 
       flags.push(
         buildFlag(context, {
           key: `${summary.payslip.id}:${category}`,
+          ...(overlap.uncertain ? { severity: 'bor_sjekkes' as const } : {}),
           title: `${CATEGORY_LABELS[category]} mangler`,
           periodLabel: summary.label,
           periodStart,
@@ -164,6 +182,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
               ? [ev('Betalt på forrige lønnsslipp', `${formatKr(carriedIn)} for vakt som startet før perioden`)]
               : []),
             ev('Differanse', formatKr(missing)),
+            ...overlap.evidence,
             ev('Kilde til satsen', group.map((s) => s.source).join('; ')),
             ev('Hvor satsen kommer fra', 'Kontrakten eller tariffavtalen din — ikke arbeidsmiljøloven'),
           ],
@@ -178,12 +197,12 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
             resultOre: missing,
           },
           amountOre: missing,
-          documentRefs: [...refsFromPayslip(summary.payslip), ...contractRef(context)],
+          documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
         }),
       );
     }
 
-    unexplainedPaidBefore = unexplainedPaidAfter;
+    previous = { end: periodEnd, surplus: unexplainedPaidAfter };
   }
 
   return flags;

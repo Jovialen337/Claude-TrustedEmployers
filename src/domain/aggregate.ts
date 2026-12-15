@@ -7,7 +7,7 @@
  * boundary lands in the right bucket.
  */
 import { isHoliday } from './holidays';
-import type { DateStr, Payslip, PayslipCategory, Shift, Supplement } from './schemas';
+import type { DateStr, Payslip, PayslipCategory, PayslipLine, Shift, Supplement } from './schemas';
 import { OVERTIME_CATEGORIES, WORK_HOUR_CATEGORIES } from './schemas';
 import {
   addDays,
@@ -117,6 +117,50 @@ export function explainedByPreviousPeriod(
   surplusBefore: number,
 ): number {
   return Math.max(0, Math.min(shortfall, crossing, surplusBefore));
+}
+
+/**
+ * Of the hours after a period's end, the ones belonging to a shift that started inside it —
+ * the hours an employer who pays by shift start has already paid on this payslip.
+ */
+export function carryOutHours(
+  segments: readonly SegmentWithShift[],
+  start: DateStr,
+  end: DateStr,
+): number {
+  return (
+    segments
+      .filter((segment) => segment.date > end && isWithin(segment.shift.date, start, end))
+      .reduce((sum, segment) => sum + segment.workedMinutes, 0) / 60
+  );
+}
+
+/**
+ * What a period passes on to the next one: what it paid beyond its own share, but never more
+ * than its shifts carried across its end.
+ *
+ * Its own share is what it worked minus what the period before had already paid for. Leaving
+ * that out made a chain break: a night worker with a shift over every month-end had January's
+ * surplus explain February, but February — paid exactly for its own shifts — then showed no
+ * surplus of its own, and March was claimed for hours February had paid.
+ */
+export function surplusForNext(paid: number, worked: number, prepaid: number, crossingOut: number): number {
+  return Math.max(0, Math.min(crossingOut, paid - (worked - prepaid)));
+}
+
+/** Two periods are consecutive when the second starts the day after the first ends. */
+export function followsDirectly(previousEnd: DateStr, start: DateStr): boolean {
+  return addDays(previousEnd, 1) === start;
+}
+
+/**
+ * A payslip line that says it pays for an earlier period. A surplus made of such a line is
+ * not a night shift paid in advance, so it must not quietly explain the next period away.
+ */
+export function isBackPayLine(line: PayslipLine): boolean {
+  return /etterbetal|korrig|tilbakebetal|tidligere\s+(periode|måned)|forrige\s+(periode|måned)|for\s+(januar|februar|mars|april|mai|juni|juli|august|september|oktober|november|desember)/i.test(
+    line.label,
+  );
 }
 
 /* ------------------------------------------------------------------ buckets */
@@ -263,7 +307,14 @@ export interface CategoryTotal {
 }
 
 export interface PayslipSummary {
+  /**
+   * The payslip this period is read from. When several payslips cover overlapping dates —
+   * a main payslip and a correction, a separate holiday-pay run — they are one pay period
+   * here, and this is a payslip spanning all of them with every line from each.
+   */
   payslip: Payslip;
+  /** The payslips behind `payslip`, sorted by id. One, unless several overlap. */
+  sources: Payslip[];
   label: string;
   /** Hours paid in work-hour categories only (supplement lines are money on the same hours). */
   paidWorkHours: number;
@@ -272,6 +323,42 @@ export interface PayslipSummary {
   grossOre: number;
   /** Sum of all line amounts, which may differ from a stated gross. */
   linesTotalOre: number;
+  /**
+   * Work-hour lines with an amount but no hours, and no rate of their own to work the hours
+   * out from. Their hours are unknown, not zero: counting them as zero claimed back a whole
+   * month that was paid in full on a line that simply did not print the hours.
+   */
+  hoursUnknown: PayslipLine[];
+  /**
+   * Categories that more than one of `sources` pays in. Whether the later payslip adds to the
+   * earlier one or replaces it cannot be read off the payslips, so a rule that compares
+   * amounts in these categories cannot be sure.
+   */
+  overlapCategories: PayslipCategory[];
+}
+
+/**
+ * The hours a line pays for: as printed, or else worked out from the line's **own** rate.
+ *
+ * Never from the contract's rate. A line paid at too low a rate would then come out as
+ * "fewer hours", and a real rate claim would disappear into an hours difference.
+ */
+export function lineHours(line: PayslipLine): number | null {
+  if (line.hours !== null) return line.hours;
+  if (line.rateOre !== null && line.rateOre > 0 && line.amountOre > 0) {
+    return Math.round((line.amountOre / line.rateOre) * 100) / 100;
+  }
+  return null;
+}
+
+/** Lines whose hours the checks cannot know — for forms to ask about before saving. */
+export function linesMissingHours(lines: readonly PayslipLine[]): PayslipLine[] {
+  return lines.filter(
+    (line) =>
+      line.amountOre > 0 &&
+      lineHours(line) === null &&
+      (WORK_HOUR_CATEGORIES as readonly PayslipCategory[]).includes(line.category),
+  );
 }
 
 export function payslipLabel(payslip: Payslip): string {
@@ -285,16 +372,25 @@ export function payslipLabel(payslip: Payslip): string {
   return `Lønn for ${payslip.periodStart} – ${payslip.periodEnd}`;
 }
 
-export function payslipSummary(payslip: Payslip): PayslipSummary {
+function summarize(payslip: Payslip, sources: Payslip[], label: string): PayslipSummary {
   const byCategory = new Map<PayslipCategory, CategoryTotal>();
+  const hoursUnknown: PayslipLine[] = [];
 
   for (const line of payslip.lines) {
     const current = byCategory.get(line.category) ?? { hours: 0, amountOre: 0, rateOre: null, labels: [] };
-    current.hours += line.hours ?? 0;
+    const hours = lineHours(line);
+    current.hours += hours ?? 0;
     current.amountOre += line.amountOre;
     if (current.rateOre === null && line.rateOre !== null) current.rateOre = line.rateOre;
     current.labels.push(line.label);
     byCategory.set(line.category, current);
+    if (
+      hours === null &&
+      line.amountOre > 0 &&
+      (WORK_HOUR_CATEGORIES as readonly PayslipCategory[]).includes(line.category)
+    ) {
+      hoursUnknown.push(line);
+    }
   }
 
   const sumHours = (categories: readonly PayslipCategory[]) =>
@@ -302,15 +398,106 @@ export function payslipSummary(payslip: Payslip): PayslipSummary {
 
   const linesTotalOre = payslip.lines.reduce((sum, line) => sum + line.amountOre, 0);
 
+  const paidIn = new Map<PayslipCategory, number>();
+  for (const source of sources) {
+    for (const category of new Set(source.lines.filter((l) => l.amountOre !== 0).map((l) => l.category))) {
+      paidIn.set(category, (paidIn.get(category) ?? 0) + 1);
+    }
+  }
+  const overlapCategories = [...paidIn.entries()]
+    .filter(([, count]) => count > 1)
+    .map(([category]) => category)
+    .sort();
+
   return {
     payslip,
-    label: payslipLabel(payslip),
+    sources,
+    label,
     paidWorkHours: sumHours(WORK_HOUR_CATEGORIES),
     paidOvertimeHours: sumHours(OVERTIME_CATEGORIES),
     byCategory,
     grossOre: payslip.grossOre ?? linesTotalOre,
     linesTotalOre,
+    hoursUnknown,
+    overlapCategories,
   };
+}
+
+export function payslipSummary(payslip: Payslip): PayslipSummary {
+  return summarize(payslip, [payslip], payslipLabel(payslip));
+}
+
+/** Total order on payslips that uses only what they contain, never the order they came in. */
+export function comparePayslips(a: Payslip, b: Payslip): number {
+  return (
+    a.periodStart.localeCompare(b.periodStart) ||
+    a.periodEnd.localeCompare(b.periodEnd) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+/**
+ * The pay periods the rules compare against: one per payslip, except that payslips whose
+ * dates overlap are read together as one period.
+ *
+ * Compared one at a time, a separate holiday-pay payslip for June made June look unpaid —
+ * 23 820 kr claimed for a month paid in full — and a correction payslip paying three
+ * overtime hours turned into a 17 071 kr claim. Worse, which of two such payslips "won"
+ * depended on the order they were entered in. Summing them is the same whatever the order,
+ * and it is the reading under which the most has been paid, so a shortfall found that way
+ * is a shortfall under any reading. Where both payslips pay in the same category, the other
+ * reading — the later one replaces the earlier — may hide a shortfall; `overlapCategories`
+ * says where, and the rules say so instead of being sure.
+ */
+export function reconcilePayslips(payslips: readonly Payslip[]): PayslipSummary[] {
+  const sorted = [...payslips].sort(comparePayslips);
+  const clusters: Payslip[][] = [];
+  let clusterEnd = '';
+  for (const payslip of sorted) {
+    const current = clusters[clusters.length - 1];
+    if (current && payslip.periodStart <= clusterEnd) {
+      current.push(payslip);
+      if (payslip.periodEnd > clusterEnd) clusterEnd = payslip.periodEnd;
+    } else {
+      clusters.push([payslip]);
+      clusterEnd = payslip.periodEnd;
+    }
+  }
+
+  return clusters.map((cluster) => {
+    if (cluster.length === 1) return payslipSummary(cluster[0]!);
+    const sources = [...cluster].sort((a, b) => a.id.localeCompare(b.id));
+    const periodStart = sources.reduce((min, p) => (p.periodStart < min ? p.periodStart : min), sources[0]!.periodStart);
+    const periodEnd = sources.reduce((max, p) => (p.periodEnd > max ? p.periodEnd : max), sources[0]!.periodEnd);
+    const grosses = sources.map((p) => p.grossOre);
+    const merged: Payslip = {
+      id: sources.map((p) => p.id).join('+'),
+      periodStart,
+      periodEnd,
+      lines: sources.flatMap((p) => p.lines.map((line) => ({ ...line, id: `${p.id}:${line.id}` }))),
+      grossOre: grosses.every((g) => g !== null) ? grosses.reduce<number>((sum, g) => sum + (g ?? 0), 0) : null,
+      // Holiday-pay figures are per payslip and often year-to-date; adding two together
+      // would invent a number. The feriepenger rule reads them off each payslip instead.
+      feriepengerBasisOre: null,
+      feriepengerAccruedOre: null,
+      documentRef: sources.find((p) => p.documentRef !== null)?.documentRef ?? null,
+    };
+    return summarize(merged, sources, `${payslipLabel(merged)} (${sources.length} lønnsslipper lest sammen)`);
+  });
+}
+
+/**
+ * Paid hours in work categories if, wherever two payslips pay in the same category, only the
+ * larger of them counts — the reading where one payslip replaces the other.
+ */
+export function paidWorkHoursIfReplaced(summary: PayslipSummary): number {
+  return (WORK_HOUR_CATEGORIES as readonly PayslipCategory[]).reduce((sum, category) => {
+    if (!summary.overlapCategories.includes(category)) return sum + (summary.byCategory.get(category)?.hours ?? 0);
+    const perSource = summary.sources.map((source) =>
+      source.lines.filter((l) => l.category === category).reduce((h, l) => h + (lineHours(l) ?? 0), 0),
+    );
+    return sum + Math.max(0, ...perSource);
+  }, 0);
 }
 
 export function categoryAmountOre(summary: PayslipSummary, category: PayslipCategory): number {

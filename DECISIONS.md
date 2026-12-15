@@ -99,6 +99,33 @@ Format: `YYYY-MM-DD — topic — decision (why)`
   across the shift. Without this a 30-minute unpaid break inside an evening window would
   earn an evening supplement. If a contract says exactly when the break falls, that is more
   precise than this app can currently model.
+- **2026-12-15 — Paid against worked is one ledger, the same whatever order payslips come in.**
+  Scoring round 1 found three ways the period-by-period comparison claimed money that had been
+  paid, all from reading one payslip at a time. (1) Overlapping payslips: a separate holiday-pay
+  payslip for June made June look unpaid (23 820 kr), a correction payslip paying three overtime
+  hours became a 17 071 kr claim, and which payslip "won" depended on the order they were
+  entered in. Payslips whose dates overlap are now one period (`reconcilePayslips`), with their
+  lines added together. Addition does not depend on order, and it is the reading under which the
+  most has been paid, so a shortfall found that way is one under any reading. Where two payslips
+  pay in the same category, the other reading (one replaces the other) can hide a shortfall:
+  then the flag is at most «bør sjekkes», names both payslips, and states both amounts. A tie
+  broken on id would only have moved the problem. (2) A line with an amount but no hours counted
+  as zero hours: a month paid in full on a line called «Lønn» was claimed back whole. Hours are
+  now taken from the line's **own** rate when it has one, never from the contract's rate,
+  because that would turn a rate shortfall into "fewer hours" and lose the rate claim. Without
+  a rate the hours are unknown, and the comparison is done in kroner as «bør sjekkes», asking for
+  the hours. Both payslip forms now let the user type them in and warn when they are missing.
+  (3) Hours paid in advance across a period boundary: a night worker with a shift over every
+  month-end was cleared for February but claimed for March, because February's surplus was
+  measured without the hours January had already paid. Each period now passes on what it paid
+  beyond its own share, capped at what its shifts carried over its end (`surplusForNext`). The
+  same ledger is used for night and evening supplements. A surplus that sits on a line labelled
+  as back pay («etterbetaling», «korrigering», «for januar») no longer silently explains the next
+  period: that gives «bør sjekkes» and says a surplus was used. Weekly overtime in a week that
+  runs across two pay periods is placed on the last days of the week, where those hours were
+  worked; before, it fell outside both payslips and was never claimed. Holiday-pay figures and
+  wage deductions are still read per payslip, because they belong to one document and adding
+  two year-to-date figures would invent a number.
 
 ## Rules engine
 

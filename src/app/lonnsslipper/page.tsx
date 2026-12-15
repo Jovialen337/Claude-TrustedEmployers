@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { payslipSummary } from '@/domain/aggregate';
 import { formatHours, formatKr, parseHoursInput, parseKrInput } from '@/domain/money';
 import {
   CATEGORY_LABELS,
@@ -13,6 +12,7 @@ import {
   type Workspace,
 } from '@/domain/schemas';
 import { monthEnd, monthKey, monthStart } from '@/domain/time';
+import { linesMissingHours, payslipSummary } from '@/domain/aggregate';
 import { Field, Notice, Spinner } from '../_components/bits';
 import { fetchWorkspace, newId, saveWorkspace } from '../_lib/client';
 
@@ -208,6 +208,13 @@ export default function LonnsslipperPage() {
             </tbody>
           </table>
         </div>
+        {linesMissingHours(lines).length > 0 ? (
+          <Notice kind="warn" title="Timene mangler på en timelinje">
+            {linesMissingHours(lines).map((line) => `«${line.label}»`).join(', ')} har beløp, men verken
+            timer eller sats. Da kan vi ikke vite hvor mange timer som er betalt, og sammenligner bare i
+            kroner. Skriv inn timene som står på lønnsslippen, så blir sjekken sikker.
+          </Notice>
+        ) : null}
 
         <div className="actions">
           <button type="button" onClick={() => setLines((current) => [...current, emptyLine()])}>

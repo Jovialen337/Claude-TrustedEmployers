@@ -27,7 +27,14 @@ export interface RuleContext {
   planned: SegmentWithShift[];
   weeks: Bucket[];
   months: Bucket[];
+  /**
+   * The pay periods, in date order: one per payslip, except that payslips with overlapping
+   * dates are read together as one period (see `reconcilePayslips`). What every rule that
+   * compares paid against worked uses.
+   */
   summaries: PayslipSummary[];
+  /** One summary per payslip as entered, for figures that belong to a single payslip. */
+  payslipSummaries: PayslipSummary[];
 
   hourlyRateOre: number;
   contractedWeeklyHours: number;

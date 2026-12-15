@@ -8,14 +8,14 @@
  */
 import { formatKr } from '../money';
 import { CATEGORY_LABELS, type Flag } from '../schemas';
-import { buildFlag, contractRef, ev, numberParam, refsFromPayslip } from './helpers';
+import { buildFlag, contractRef, ev, numberParam, refsFromSummary } from './helpers';
 import type { RuleContext, RuleFn } from './types';
 
 export const wageDeductions: RuleFn = (context: RuleContext): Flag[] => {
   const flags: Flag[] = [];
   const minAmountOre = numberParam(context.rule, 'min_amount_ore', 100);
 
-  for (const summary of context.summaries) {
+  for (const summary of context.payslipSummaries) {
     const deductions = summary.payslip.lines.filter(
       (line) => line.category === 'trekk' || line.amountOre < 0,
     );
@@ -46,7 +46,7 @@ export const wageDeductions: RuleFn = (context: RuleContext): Flag[] => {
           ev('Lønnsslipp', summary.label),
         ],
         amountOre: null,
-        documentRefs: [...refsFromPayslip(summary.payslip), ...contractRef(context)],
+        documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
       }),
     );
   }

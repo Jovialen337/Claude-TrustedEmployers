@@ -13,6 +13,7 @@ import {
   type Workspace,
 } from '@/domain/schemas';
 import { shiftWorkedHours } from '@/domain/time';
+import { linesMissingHours } from '@/domain/aggregate';
 import type { Proposal } from '@/extraction/toDomain';
 import { Field, Notice, Spinner } from '../_components/bits';
 import { fetchWorkspace, saveWorkspace } from '../_lib/client';
@@ -413,7 +414,29 @@ export default function LesPage() {
                             ))}
                           </select>
                         </td>
-                        <td className="num">{line.hours === null ? '—' : formatHours(line.hours)}</td>
+                        <td className="num">
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            value={line.hours === null ? '' : String(line.hours).replace('.', ',')}
+                            placeholder="—"
+                            onChange={(e) =>
+                              setDraftPayslip({
+                                ...draftPayslip,
+                                lines: draftPayslip.lines.map((other) =>
+                                  other.id === line.id
+                                    ? {
+                                        ...other,
+                                        hours:
+                                          e.target.value.trim() === '' ? null : parseHoursInput(e.target.value),
+                                      }
+                                    : other,
+                                ),
+                              })
+                            }
+                            aria-label={`Timer for ${line.label}`}
+                          />
+                        </td>
                         <td className="num">{line.rateOre === null ? '—' : formatKr(line.rateOre)}</td>
                         <td className="num">{formatKr(line.amountOre)}</td>
                         <td className="num">
@@ -435,6 +458,13 @@ export default function LesPage() {
                   </tbody>
                 </table>
               </div>
+              {linesMissingHours(draftPayslip.lines).length > 0 ? (
+                <Notice kind="warn" title="Timene mangler på en timelinje">
+                  {linesMissingHours(draftPayslip.lines).map((line) => `«${line.label}»`).join(', ')} har beløp, men verken
+                  timer eller sats. Da kan vi ikke vite hvor mange timer som er betalt, og sammenligner bare i
+                  kroner. Skriv inn timene som står på lønnsslippen, så blir sjekken sikker.
+                </Notice>
+              ) : null}
               <p className="small muted">
                 Feriepengegrunnlag:{' '}
                 {draftPayslip.feriepengerBasisOre === null
