@@ -142,6 +142,15 @@ Format: `YYYY-MM-DD — topic — decision (why)`
   changed later without a date is left undated. Workspaces saved before this keep `wageFrom:
   null`, so the new rate is never applied backwards by a migration. Weeks and months outside
   the contract's start and end dates are not measured against the stillingsprosent.
+- **2026-12-15 — The minimum wage is measured against what was paid.** It compared the
+  contract's rate with the minimum and multiplied by every hour worked: an employer paying
+  220 kr on a 198,50 kr contract met a 215 kr minimum and was still claimed 1 320 kr. Now each
+  payslip's base-rate lines are measured at the rate they paid. Where the contract's rate
+  applies and is above the paid rate, the rate flag already claims up to it, so this rule
+  claims only what is left below the minimum: contract 220, paid 210, minimum 215 gives 800 kr
+  in all, not 1 200. A contract rate below the minimum is still said, as «bør sjekkes» without
+  an amount, since the term is invalid whatever the payslips show. The minimum the user enters
+  still has no date of its own; it is taken to apply to every payslip entered.
 
 ## Rules engine
 

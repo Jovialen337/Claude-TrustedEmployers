@@ -1,6 +1,6 @@
 /** Small shared helpers for writing rules: flag construction, params, evidence. */
 import { formatHours, formatKr, hoursTimesRate } from '../money';
-import { CATEGORY_LABELS, type DateStr, type DocumentRef, type Evidence, type Flag, type Payslip, type PayslipCategory, type Rule, type Severity, type Shift } from '../schemas';
+import { CATEGORY_LABELS, type DateStr, type DocumentRef, type Evidence, type Flag, type Payslip, type PayslipCategory, type PayslipLine, type Rule, type Severity, type Shift } from '../schemas';
 import type { Bucket, PayslipSummary, SegmentWithShift } from '../aggregate';
 import { contractRateStatus } from '../derive';
 import type { RuleContext } from './types';
@@ -154,6 +154,28 @@ export function laterPeriodAtContractRate(context: RuleContext, periodEnd: DateS
 }
 
 /**
+ * Whether the contract's rate is known to be the one that applied in a pay period: it has a
+ * date before the period, or it has none and nothing in the payslips says it was a raise.
+ */
+export function contractRateApplies(context: RuleContext, summary: PayslipSummary): boolean {
+  const { periodStart, periodEnd } = summary.payslip;
+  const status = contractRateStatus(context.contract, periodStart, periodEnd);
+  return status === 'gjelder' || (status === 'udatert' && laterPeriodAtContractRate(context, periodEnd) === undefined);
+}
+
+/**
+ * The rate a base-rate line paid: as printed, or its amount over its hours. Null when neither
+ * can be read.
+ */
+export function paidRateOre(line: PayslipLine): number | null {
+  if (line.rateOre !== null && line.rateOre > 0) return line.rateOre;
+  if (line.hours !== null && line.hours > 0 && line.amountOre > 0) return Math.round(line.amountOre / line.hours);
+  return null;
+}
+
+export { BASE_RATE_CATEGORIES };
+
+/**
  * The hourly rate to value a period's hours at.
  *
  * The contract's rate, when it is known to have applied (see `contractRateStatus`). For a
@@ -167,11 +189,7 @@ export function rateForPeriod(
   context: RuleContext,
   summary: PayslipSummary,
 ): { rateOre: number; fromPayslip: boolean } {
-  const { periodStart, periodEnd } = summary.payslip;
-  const status = contractRateStatus(context.contract, periodStart, periodEnd);
-  const known =
-    status === 'gjelder' || (status === 'udatert' && laterPeriodAtContractRate(context, periodEnd) === undefined);
-  if (known) return { rateOre: context.hourlyRateOre, fromPayslip: false };
+  if (contractRateApplies(context, summary)) return { rateOre: context.hourlyRateOre, fromPayslip: false };
   const paid = summary.payslip.lines
     .filter((line) => BASE_RATE_CATEGORIES.includes(line.category) && line.rateOre !== null && line.rateOre > 0)
     .map((line) => line.rateOre!);

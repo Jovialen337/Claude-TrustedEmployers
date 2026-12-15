@@ -225,7 +225,40 @@ describe('minstelønn (allmenngjøringsloven)', () => {
     const flag = flagsFor(result, 'minimum_wage')[0]!;
     expect(flag.severity).toBe('sannsynlig_feil');
     expect(flag.amountOre).toBe(12900);
-    expect(flag.calculation!.expression).toBe('6 t × 21,50 kr = 129,00 kr');
+    expect(flag.calculation!.expression).toBe('6,0 t × (220,00 kr − 198,50 kr) = 129,00 kr');
+  });
+
+  it('måler mot satsen som faktisk ble betalt, ikke mot kontrakten', () => {
+    // Kontrakt 198,50 kr, minstelønn 215,00 kr, 80 t betalt med 220,00 kr: ingenting mangler.
+    const shifts = ['02', '03', '04', '05', '06', '09', '10', '11', '12', '13'].map((d) =>
+      shift(`2026-03-${d}`, '08:00', '16:00', { kind: 'jobbet' }),
+    );
+    const run = (contractRate: number, paidRate: number) =>
+      check({
+        contract: contract({
+          stillingsprosent: 100,
+          industry: 'Renhold',
+          allmenngjortMinimumHourlyOre: 21500,
+          wage: { kind: 'hourly', amountOre: contractRate },
+        }),
+        shifts,
+        payslips: [payslip('2026-03-01', '2026-03-31', [ordinaryLine(80, paidRate)])],
+      });
+    const paidAbove = run(19850, 22000);
+    expect(flagsFor(paidAbove, 'minimum_wage').filter((f) => f.amountOre !== null)).toHaveLength(0);
+    expect(paidAbove.totals.estimatedOwedOre).toBe(0);
+
+    // Betalt 210,00 kr: 80 × 5,00 = 400,00 kr.
+    const paidBelow = run(19850, 21000);
+    const below = flagsFor(paidBelow, 'minimum_wage').find((f) => f.amountOre !== null)!;
+    expect(below.severity).toBe('sannsynlig_feil');
+    expect(below.amountOre).toBe(40000);
+
+    // Kontrakt 220,00, betalt 210,00, minstelønn 215,00: satsflagget krever 800,00 kr, og
+    // minstelønnsflagget krever ikke de samme kronene en gang til.
+    const both = run(22000, 21000);
+    expect(both.totals.estimatedOwedOre).toBe(80000);
+    expect(flagsFor(both, 'minimum_wage').filter((f) => f.amountOre !== null)).toHaveLength(0);
   });
 
   it('gjetter ingen sats, men sier hvor den finnes', () => {
