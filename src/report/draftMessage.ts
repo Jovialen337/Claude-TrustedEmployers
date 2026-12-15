@@ -36,9 +36,11 @@ export function draftMessage(result: CheckResult, contract: Contract | null): st
   if (claims.length > 0) {
     parts.push('Dette mener jeg ikke er riktig:');
     parts.push(claims.map((flag, index) => claimLine(flag, index + 1)).join('\n\n'));
-    if (result.totals.estimatedOwedOre > 0) {
+    // The sum of exactly the points listed above — nothing the app only asks about.
+    const listedOre = claims.reduce((sum, flag) => sum + (flag.amountOre ?? 0), 0);
+    if (listedOre > 0) {
       parts.push(
-        `Slik jeg regner det utgjør punktene over ${formatKr(result.totals.estimatedOwedOre)} til sammen. ` +
+        `Slik jeg regner det utgjør punktene over ${formatKr(listedOre)} til sammen. ` +
           `Jeg kan ha misforstått noe, og da retter jeg det gjerne.`,
       );
     }

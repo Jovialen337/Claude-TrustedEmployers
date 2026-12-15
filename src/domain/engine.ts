@@ -65,7 +65,15 @@ export const MONEY_OWED_RULES: RuleId[] = ['scheduled_vs_paid', 'overtime', 'sup
 export const UNDER_SCHEDULED_RULES: RuleId[] = ['hours_vs_stillingsprosent'];
 
 export interface CheckTotals {
+  /**
+   * Work you did but were not paid for, counted only from flags marked `sannsynlig_feil`. A
+   * `bor_sjekkes` flag can carry an amount — what it would be worth if the question turns out
+   * against you — but it is a question, not a claim, and the headline and the letter to the
+   * employer are claims. Those amounts are `toCheckOre`, shown apart and never added in.
+   */
   estimatedOwedOre: number;
+  /** What the `bor_sjekkes` money flags would add up to. Never part of `estimatedOwedOre`. */
+  toCheckOre: number;
   underScheduledOre: number;
   feriepengerToCheckOre: number;
   hoursShortVsContract: number;
@@ -100,6 +108,7 @@ function dataRangeOf(workspace: Workspace): { start: DateStr; end: DateStr } | n
 export function emptyTotals(contractedWeeklyHours = 0): CheckTotals {
   return {
     estimatedOwedOre: 0,
+    toCheckOre: 0,
     underScheduledOre: 0,
     feriepengerToCheckOre: 0,
     hoursShortVsContract: 0,
@@ -273,13 +282,14 @@ export function runCheck(workspace: Workspace, options: RunCheckOptions = {}): C
   );
   const workedInCompleteWeeks = completeWeeks.reduce((sum, week) => sum + week.workedHours, 0);
 
-  const sumAmounts = (ruleIds: readonly RuleId[]) =>
+  const sumAmounts = (ruleIds: readonly RuleId[], severity?: Severity) =>
     flags
-      .filter((flag) => ruleIds.includes(flag.ruleId))
+      .filter((flag) => ruleIds.includes(flag.ruleId) && (severity === undefined || flag.severity === severity))
       .reduce((sum, flag) => sum + (flag.amountOre ?? 0), 0);
 
   const totals: CheckTotals = {
-    estimatedOwedOre: sumAmounts(MONEY_OWED_RULES),
+    estimatedOwedOre: sumAmounts(MONEY_OWED_RULES, 'sannsynlig_feil'),
+    toCheckOre: sumAmounts(MONEY_OWED_RULES, 'bor_sjekkes'),
     underScheduledOre: sumAmounts(UNDER_SCHEDULED_RULES),
     feriepengerToCheckOre: sumAmounts(['feriepenger']),
     hoursShortVsContract: Math.round(

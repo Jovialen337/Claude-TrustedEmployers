@@ -53,7 +53,16 @@ export default function RapportPage() {
       </p>
 
       <div className="stats">
-        <Stat big label="Anslag: ikke betalt for arbeid" value={formatKr(result.totals.estimatedOwedOre)} />
+        <Stat
+          big
+          label="Anslag: ikke betalt for arbeid"
+          value={formatKr(result.totals.estimatedOwedOre)}
+          hint={
+            result.totals.toCheckOre > 0
+              ? `Bør sjekkes, ikke regnet med: ${formatKr(result.totals.toCheckOre)}`
+              : undefined
+          }
+        />
         <Stat label="Timer under avtalt tid" value={formatHours(result.totals.hoursShortVsContract)} />
         <Stat label="Funn i rapporten" value={String(result.totals.flagCount)} />
       </div>

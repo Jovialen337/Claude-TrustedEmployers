@@ -110,6 +110,9 @@ export function buildReportPdf(
   /* ----------------------------------------------------------------- sammendrag */
   write('Sammendrag', 14, 'Helvetica-Bold');
   write(`Anslag, arbeid som ikke er betalt: ${formatKr(result.totals.estimatedOwedOre)}`, 11, 'Helvetica-Bold');
+  if (result.totals.toCheckOre > 0) {
+    write(`Bør sjekkes, holdt utenfor summen over: ${formatKr(result.totals.toCheckOre)}`);
+  }
   write(
     `Timer under avtalt arbeidstid: ${formatHours(result.totals.hoursShortVsContract)} ` +
       `(anslått verdi ${formatKr(result.totals.underScheduledOre)}, holdt utenfor summen over)`,

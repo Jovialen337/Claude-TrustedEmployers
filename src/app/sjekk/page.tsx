@@ -54,7 +54,11 @@ export default function SjekkPage() {
           big
           label="Anslag: ikke betalt for arbeid"
           value={formatKr(totals.estimatedOwedOre)}
-          hint="Timer du har jobbet uten å få betalt, pluss manglende overtidstillegg og tillegg."
+          hint={
+            totals.toCheckOre > 0
+              ? `Bare det som er sannsynlige feil. I tillegg kan ${formatKr(totals.toCheckOre)} gjelde ting du bør sjekke — de er ikke regnet med.`
+              : 'Timer du har jobbet uten å få betalt, pluss manglende overtidstillegg og tillegg.'
+          }
         />
         <Stat
           label="Timer du ikke fikk"
