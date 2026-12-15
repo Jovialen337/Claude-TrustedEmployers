@@ -28,6 +28,7 @@ export function contract(overrides: Partial<Contract> = {}): Contract {
     fullTimeHoursPerWeek: 37.5,
     contractedHoursPerWeek: null,
     wage: { kind: 'hourly', amountOre: HOURLY_RATE_ORE },
+    wageFrom: null,
     tariffavtale: null,
     averagingAgreement: false,
     ...NO_AGREED_TERMS,

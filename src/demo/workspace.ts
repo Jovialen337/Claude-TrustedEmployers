@@ -82,6 +82,8 @@ export function demoContract(): Contract {
     fullTimeHoursPerWeek: 37.5,
     contractedHoursPerWeek: null, // 60 % av 37,5 t = 22,5 t i uka
     wage: { kind: 'hourly', amountOre: DEMO_HOURLY_RATE_ORE },
+    // Read from the contract document, so the rate applies from the contract's start.
+    wageFrom: '2025-09-01',
     tariffavtale: 'Eksempeltariff (demodata — ikke en virkelig avtale)',
     averagingAgreement: false,
     ...NO_AGREED_TERMS,

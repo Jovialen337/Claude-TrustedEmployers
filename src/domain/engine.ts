@@ -16,7 +16,7 @@ import {
   spanTooLong,
   weekBuckets,
 } from './aggregate';
-import { applyPaidBreak, contractedHoursPerWeek, effectiveHourlyRateOre } from './derive';
+import { applyPaidBreak, contractedHoursPerWeek, effectiveHourlyRateOre, withinContract } from './derive';
 import { applyOverrides, DEFAULT_RULESET } from './ruleset';
 import { actualHoursVsContract } from './rules/actualHours';
 import { breaks } from './rules/breaks';
@@ -253,7 +253,11 @@ export function runCheck(workspace: Workspace, options: RunCheckOptions = {}): C
   );
 
   const completeWeeks = weeks.filter(
-    (week) => dataRange !== null && week.start >= dataRange.start && week.end <= dataRange.end,
+    (week) =>
+      dataRange !== null &&
+      week.start >= dataRange.start &&
+      week.end <= dataRange.end &&
+      withinContract(contract, week.start, week.end),
   );
   const workedInCompleteWeeks = completeWeeks.reduce((sum, week) => sum + week.workedHours, 0);
 

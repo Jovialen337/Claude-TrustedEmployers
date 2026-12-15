@@ -5,7 +5,7 @@
  * contracted hours and the scheduled/worked hours are known exactly. The monthly and
  * whole-period flags are roll-ups with no amount of their own, so nothing double counts.
  */
-import { contractedHoursPerWeekExplanation, hourlyRateExplanation } from '../derive';
+import { contractedHoursPerWeekExplanation, hourlyRateExplanation, withinContract } from '../derive';
 import { formatHours, formatKr, roundHours } from '../money';
 import type { Flag } from '../schemas';
 import { addDays, isWithin } from '../time';
@@ -39,7 +39,7 @@ export const hoursVsStillingsprosent: RuleFn = (context: RuleContext): Flag[] =>
 
   /* ------------------------------------------------------------ per uke */
   for (const week of context.weeks) {
-    if (!isComplete(week, range)) continue;
+    if (!isComplete(week, range) || !withinContract(context.contract, week.start, week.end)) continue;
     const short = roundHours(contracted - week.workedHours);
     if (short <= weeklyTolerance) continue;
 
@@ -74,7 +74,7 @@ export const hoursVsStillingsprosent: RuleFn = (context: RuleContext): Flag[] =>
 
   /* ---------------------------------------------------------- per måned */
   for (const month of context.months) {
-    if (!isComplete(month, range)) continue;
+    if (!isComplete(month, range) || !withinContract(context.contract, month.start, month.end)) continue;
     const days = 1 + (new Date(`${month.end}T00:00:00Z`).getTime() - new Date(`${month.start}T00:00:00Z`).getTime()) / 86_400_000;
     const contractedMonth = roundHours(contractedHoursForDays(contracted, days));
     const short = roundHours(contractedMonth - month.workedHours);
@@ -115,7 +115,9 @@ export const hoursVsStillingsprosent: RuleFn = (context: RuleContext): Flag[] =>
 
   /* ------------------------------------------ hele perioden (12 mnd rullerende) */
   const cutoff = addDays(range.end, -365);
-  const completeWeeks = context.weeks.filter((week) => isComplete(week, range) && week.start >= cutoff);
+  const completeWeeks = context.weeks.filter(
+    (week) => isComplete(week, range) && withinContract(context.contract, week.start, week.end) && week.start >= cutoff,
+  );
   if (completeWeeks.length >= 2) {
     const workedTotal = completeWeeks.reduce((sum, week) => sum + week.workedHours, 0);
     const contractedTotal = contracted * completeWeeks.length;

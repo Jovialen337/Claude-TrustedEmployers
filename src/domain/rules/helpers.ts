@@ -2,6 +2,7 @@
 import { formatHours, formatKr, hoursTimesRate } from '../money';
 import { CATEGORY_LABELS, type DateStr, type DocumentRef, type Evidence, type Flag, type Payslip, type PayslipCategory, type Rule, type Severity, type Shift } from '../schemas';
 import type { Bucket, PayslipSummary, SegmentWithShift } from '../aggregate';
+import { contractRateStatus } from '../derive';
 import type { RuleContext } from './types';
 
 export function numberParam(rule: Rule, key: string, fallback: number): number {
@@ -119,4 +120,75 @@ export function isComplete(bucket: Bucket, range: { start: DateStr; end: DateStr
 /** Contracted hours for an arbitrary number of days, pro rata from the weekly figure. */
 export function contractedHoursForDays(weeklyHours: number, days: number): number {
   return (weeklyHours * days) / 7;
+}
+
+/** Payslip lines a rate comparison looks at: hours paid at the base rate. */
+const BASE_RATE_CATEGORIES: readonly PayslipCategory[] = ['ordinaer', 'merarbeid'];
+/** Rates within half a krone of each other are the same rate, rounded differently. */
+const SAME_RATE_ORE = 50;
+
+/** A later pay period whose base-rate lines pay the contract's rate, if there is one. */
+export function laterPeriodAtContractRate(context: RuleContext, periodEnd: DateStr): PayslipSummary | undefined {
+  const atContractRate = (summary: PayslipSummary) =>
+    summary.payslip.lines.some(
+      (line) =>
+        BASE_RATE_CATEGORIES.includes(line.category) &&
+        line.rateOre !== null &&
+        context.hourlyRateOre - line.rateOre <= SAME_RATE_ORE,
+    );
+  // A raise goes one way. If an earlier payslip already paid the contract's rate, a lower rate
+  // after it is not an old rate but a lower one.
+  if (context.summaries.some((earlier) => earlier.payslip.periodEnd < periodEnd && atContractRate(earlier))) {
+    return undefined;
+  }
+  return context.summaries.find(
+    (later) =>
+      later.payslip.periodStart > periodEnd &&
+      later.payslip.lines.some(
+        (line) =>
+          BASE_RATE_CATEGORIES.includes(line.category) &&
+          line.rateOre !== null &&
+          context.hourlyRateOre - line.rateOre <= SAME_RATE_ORE,
+      ),
+  );
+}
+
+/**
+ * The hourly rate to value a period's hours at.
+ *
+ * The contract's rate, when it is known to have applied (see `contractRateStatus`). For a
+ * period before the contract or before the rate's date — or with an undated rate that a later
+ * payslip shows was a raise — the rate in force then is unknown, and the lowest base rate the
+ * payslip itself paid is used instead. That makes any amount a lower bound: if the real rate
+ * was higher, more is owed, never less. Valuing May's overtime at a rate that only started in
+ * July claimed kroner nobody was owed.
+ */
+export function rateForPeriod(
+  context: RuleContext,
+  summary: PayslipSummary,
+): { rateOre: number; fromPayslip: boolean } {
+  const { periodStart, periodEnd } = summary.payslip;
+  const status = contractRateStatus(context.contract, periodStart, periodEnd);
+  const known =
+    status === 'gjelder' || (status === 'udatert' && laterPeriodAtContractRate(context, periodEnd) === undefined);
+  if (known) return { rateOre: context.hourlyRateOre, fromPayslip: false };
+  const paid = summary.payslip.lines
+    .filter((line) => BASE_RATE_CATEGORIES.includes(line.category) && line.rateOre !== null && line.rateOre > 0)
+    .map((line) => line.rateOre!);
+  const lowest = paid.length > 0 ? Math.min(...paid) : null;
+  if (lowest === null || lowest >= context.hourlyRateOre) return { rateOre: context.hourlyRateOre, fromPayslip: false };
+  return { rateOre: lowest, fromPayslip: true };
+}
+
+/** The evidence row saying which rate a period was valued at, when it was not the contract's. */
+export function periodRateEvidence(rate: { rateOre: number; fromPayslip: boolean }): Evidence[] {
+  return rate.fromPayslip
+    ? [
+        ev(
+          'Timelønn brukt',
+          `${formatKr(rate.rateOre)} — satsen lønnsslippen betalte. Kontraktens sats gjaldt ikke sikkert i ` +
+            `denne perioden, så beløpet er et minimum.`,
+        ),
+      ]
+    : [];
 }

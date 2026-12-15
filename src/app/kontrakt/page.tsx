@@ -33,6 +33,7 @@ interface FormState {
   contractedHoursPerWeek: string;
   wageKind: 'hourly' | 'monthly';
   wage: string;
+  wageFrom: string;
   tariffavtale: string;
   feriepenger: string;
   averagingAgreement: boolean;
@@ -75,6 +76,7 @@ function emptyForm(): FormState {
     contractedHoursPerWeek: '',
     wageKind: 'hourly',
     wage: '',
+    wageFrom: '',
     tariffavtale: '',
     feriepenger: '',
     averagingAgreement: false,
@@ -120,6 +122,7 @@ function toForm(contract: Contract): FormState {
       contract.contractedHoursPerWeek === null ? '' : String(contract.contractedHoursPerWeek).replace('.', ','),
     wageKind: contract.wage.kind,
     wage: (contract.wage.amountOre / 100).toFixed(2).replace('.', ','),
+    wageFrom: contract.wageFrom ?? '',
     tariffavtale: contract.tariffavtale ?? '',
     feriepenger: contract.feriepengerRatePercent === null ? '' : String(contract.feriepengerRatePercent).replace('.', ','),
     averagingAgreement: contract.averagingAgreement,
@@ -240,6 +243,16 @@ export default function KontraktPage() {
       fullTimeHoursPerWeek: fullTime,
       contractedHoursPerWeek: contracted,
       wage: { kind: form.wageKind, amountOre: wageOre },
+      // A first contract's wage is the one in it, from its start. A wage changed later without
+      // a date is left undated, so earlier payslips are not measured against the new rate.
+      wageFrom:
+        form.wageFrom !== ''
+          ? form.wageFrom
+          : workspace.contract === null
+            ? form.startDate || null
+            : workspace.contract.wage.amountOre === wageOre && workspace.contract.wage.kind === form.wageKind
+              ? workspace.contract.wageFrom
+              : null,
       tariffavtale: form.tariffavtale.trim() === '' ? null : form.tariffavtale.trim(),
       averagingAgreement: form.averagingAgreement,
       ...agreedValues,
@@ -370,6 +383,13 @@ export default function KontraktPage() {
             placeholder={form.wageKind === 'hourly' ? '198,50' : '32 000'}
             aria-label={form.wageKind === 'hourly' ? 'Timelønn i kroner' : 'Månedslønn i kroner'}
           />
+        </Field>
+
+        <Field
+          label="Lønna gjelder fra"
+          help="Datoen denne lønna gjaldt fra, for eksempel datoen for siste lønnsøkning. Står det ikke noe her, vet vi ikke om lønnsslipper fra før en lønnsøkning skal ha samme sats, og spør heller enn å kreve."
+        >
+          <input type="date" value={form.wageFrom} onChange={(e) => set('wageFrom', e.target.value)} />
         </Field>
 
         <div className="grid2">

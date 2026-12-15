@@ -68,6 +68,10 @@ export function contractFromExtraction(
       extracted.fullTimeHoursPerWeek ?? existing?.fullTimeHoursPerWeek ?? settingsFullTime,
     contractedHoursPerWeek: extracted.contractedHoursPerWeek ?? existing?.contractedHoursPerWeek ?? null,
     wage: { kind: wageKind, amountOre: wageOre },
+    // A wage read from a contract applies from that contract's start; a wage kept from before
+    // keeps the date the user gave it.
+    wageFrom:
+      extracted.wageKroner !== null ? (extracted.startDate ?? null) : (existing?.wageFrom ?? null),
     tariffavtale: extracted.tariffavtale ?? existing?.tariffavtale ?? null,
     averagingAgreement: extracted.averagingAgreement ?? existing?.averagingAgreement ?? false,
 

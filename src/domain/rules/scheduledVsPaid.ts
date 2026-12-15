@@ -24,7 +24,7 @@ import {
   paidWorkHoursIfReplaced,
   surplusForNext,
 } from '../aggregate';
-import { hourlyRateExplanation } from '../derive';
+import { contractRateStatus, hourlyRateExplanation } from '../derive';
 import { formatHours, formatKr, hoursTimesRate, roundHours } from '../money';
 import { CATEGORY_LABELS, WORK_HOUR_CATEGORIES, type Flag, type PayslipCategory, type PayslipLine } from '../schemas';
 import { isWithin } from '../time';
@@ -35,7 +35,10 @@ import {
   hoursTimesRateCalculation,
   isComplete,
   numberParam,
+  laterPeriodAtContractRate,
   overlapCaveat,
+  periodRateEvidence,
+  rateForPeriod,
   refsFromSegments,
   refsFromSummary,
 } from './helpers';
@@ -125,6 +128,9 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
       continue;
     }
 
+    const rateStatus = contractRateStatus(context.contract, periodStart, periodEnd);
+    const valued = rateForPeriod(context, summary);
+    const hourRate = valued.rateOre;
     const unknownOre = summary.hoursUnknown.reduce((sum, line) => sum + line.amountOre, 0);
     const weekRows = () =>
       context.weeks
@@ -145,7 +151,7 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
        * work them out from. Those hours are unknown — not zero — so the comparison is done in
        * kroner instead, and what is left is something to check, not a probable error.
        */
-      const expectedOre = hoursTimesRate(missing, rate);
+      const expectedOre = hoursTimesRate(missing, hourRate);
       const uncoveredOre = expectedOre - unknownOre;
       const lineNames = summary.hoursUnknown.map((line) => `«${line.label}»`).join(', ');
       const covered = uncoveredOre < minAmountOre;
@@ -164,17 +170,18 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
             `Lønnsslippen har ${lineNames} med beløp, men uten timer og uten timesats, så vi vet ikke ` +
             `hvor mange timer ${summary.hoursUnknown.length === 1 ? 'den' : 'de'} betaler for. ` +
             (covered
-              ? `Beløpet dekker det timene dine er verdt med ${formatKr(rate)} i timen, så vi finner ` +
+              ? `Beløpet dekker det timene dine er verdt med ${formatKr(hourRate)} i timen, så vi finner ` +
                 `ingen mangel. Skriv inn timene på linja for en sikker sjekk.`
               : `Regnet i kroner mangler ${formatKr(uncoveredOre)}: ${formatHours(missing)} × ` +
-                `${formatKr(rate)} er ${formatKr(expectedOre)}, og linjene uten timer utgjør ` +
+                `${formatKr(hourRate)} er ${formatKr(expectedOre)}, og linjene uten timer utgjør ` +
                 `${formatKr(unknownOre)}. Skriv inn timene som står på linja, så kan vi sjekke ` +
                 `time for time.`),
           evidence: [
             ev('Jobbet i perioden', formatHours(worked)),
             ev('Betalt i timer', formatHours(paid)),
             ...summary.hoursUnknown.map((line) => ev(`${line.label} (uten timer)`, formatKr(line.amountOre))),
-            ev('Timelønn', `${formatKr(rate)} (${hourlyRateExplanation(context.contract)})`),
+            ev('Timelønn', `${formatKr(hourRate)} (${valued.fromPayslip ? 'satsen lønnsslippen betalte' : hourlyRateExplanation(context.contract)})`),
+            ...periodRateEvidence(valued),
             ...overlap.evidence,
             ...weekRows(),
           ],
@@ -183,7 +190,7 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
             : {
                 calculation: {
                   expression:
-                    `${formatHours(missing)} × ${formatKr(rate)} = ${formatKr(expectedOre)} − ` +
+                    `${formatHours(missing)} × ${formatKr(hourRate)} = ${formatKr(expectedOre)} − ` +
                     `${formatKr(unknownOre)} uten timer = ${formatKr(uncoveredOre)}`,
                   resultOre: uncoveredOre,
                 },
@@ -194,12 +201,12 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
       );
     } else if (missing > tolerance || missingIfReplaced > tolerance) {
       const claimed = missing > tolerance ? missing : missingIfReplaced;
-      const calculation = hoursTimesRateCalculation(claimed, rate);
+      const calculation = hoursTimesRateCalculation(claimed, hourRate);
       if (calculation.resultOre >= minAmountOre) {
         flags.push(
           buildFlag(context, {
             key: `timer:${summary.payslip.id}`,
-            ...(overlap.uncertain ? { severity: 'bor_sjekkes' as const } : {}),
+            ...(overlap.uncertain || rateStatus === 'for_kontrakten' ? { severity: 'bor_sjekkes' as const } : {}),
             title: `${formatHours(claimed)} jobbet, men ikke betalt`,
             periodLabel: summary.label,
             periodStart,
@@ -216,6 +223,10 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
                   : ` Vi har ${summary.sources.length} lønnsslipper for de samme datoene. Lagt sammen ` +
                     `dekker de timene, men erstatter den ene den andre, mangler ${formatHours(claimed)}. ` +
                     `Sjekk hvilken som gjelder.`
+                : '') +
+              (rateStatus === 'for_kontrakten'
+                ? ` Perioden er før kontrakten din startet (${context.contract.startDate}), så vi vet ikke ` +
+                  `hvilken sats som gjaldt. Beløpet er regnet med den laveste av kontraktens sats og satsen lønnsslippen betalte.`
                 : ''),
             evidence: [
               ev('Jobbet i perioden', formatHours(worked)),
@@ -229,7 +240,8 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
                   ]
                 : []),
               ev('Differanse', formatHours(claimed)),
-              ev('Timelønn', `${formatKr(rate)} (${hourlyRateExplanation(context.contract)})`),
+              ev('Timelønn', `${formatKr(hourRate)} (${valued.fromPayslip ? 'satsen lønnsslippen betalte' : hourlyRateExplanation(context.contract)})`),
+            ...periodRateEvidence(valued),
               ...(context.contract.paidBreak
                 ? [ev('Pauser', 'Kontrakten sier at pausene er betalt, så de er regnet som arbeidstid.')]
                 : []),
@@ -249,7 +261,7 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
        * surplus sits on a line saying it pays for something earlier. Then it is not a night
        * shift paid in advance, and taking it as one would hide a real shortfall without a word.
        */
-      const calculation = hoursTimesRateCalculation(carriedIn, rate);
+      const calculation = hoursTimesRateCalculation(carriedIn, hourRate);
       if (calculation.resultOre >= minAmountOre) {
         flags.push(
           buildFlag(context, {
@@ -271,7 +283,8 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
               ev('Betalt i perioden', formatHours(paid)),
               ev('Overskudd på forrige lønnsslipp brukt', formatHours(carriedIn)),
               ...before.backPay.map((line) => ev('Linje på forrige lønnsslipp', line.label)),
-              ev('Timelønn', `${formatKr(rate)} (${hourlyRateExplanation(context.contract)})`),
+              ev('Timelønn', `${formatKr(hourRate)} (${valued.fromPayslip ? 'satsen lønnsslippen betalte' : hourlyRateExplanation(context.contract)})`),
+            ...periodRateEvidence(valued),
             ],
             calculation,
             amountOre: calculation.resultOre,
@@ -289,30 +302,67 @@ export const scheduledVsPaid: RuleFn = (context: RuleContext): Flag[] => {
       const shortfallPerHour = rate - line.rateOre;
       if (shortfallPerHour <= rateTolerance) continue;
 
-      const amountOre = hoursTimesRate(lineHoursPaid, shortfallPerHour);
-      if (amountOre < minAmountOre) continue;
+      const differenceOre = hoursTimesRate(lineHoursPaid, shortfallPerHour);
+      if (differenceOre < minAmountOre) continue;
+
+      /*
+       * Only a rate known to have applied to this period makes a probable error. An undated
+       * rate is the rate *now*: if a later payslip pays it, the lower rate here most likely
+       * predates a raise, and claiming the difference would be claiming the raise backwards.
+       */
+      const raisedLater = rateStatus === 'udatert' ? laterPeriodAtContractRate(context, periodEnd) : undefined;
+      const sure = rateStatus === 'gjelder' || (rateStatus === 'udatert' && raisedLater === undefined);
+      const amountOre = sure ? differenceOre : null;
+      const rateDate = context.contract.wageFrom ?? context.contract.startDate;
+
+      const why: Record<Exclude<typeof rateStatus, 'gjelder'>, string> = {
+        udatert: raisedLater
+          ? `Men lønnsslippen for ${raisedLater.payslip.periodStart} – ${raisedLater.payslip.periodEnd} ` +
+            `betaler ${formatKr(rate)}, som kontrakten. Da har du trolig fått lønnsøkning, og satsen her ` +
+            `kan ha vært riktig da. Skriv inn datoen lønna gjelder fra under Kontrakt, så kan vi sjekke ` +
+            `riktig.`
+          : `Satsen i kontrakten har ingen dato. Har lønna di endret seg — opp eller ned — siden denne ` +
+            `lønnsslippen, gjaldt kanskje en annen sats da. Skriv inn datoen lønna gjelder fra under ` +
+            `Kontrakt, så sjekker vi mot riktig sats.`,
+        delvis:
+          `Satsen i kontrakten gjelder fra ${rateDate}, midt i perioden. Hva som skulle vært betalt før ` +
+          `den datoen, vet vi ikke, så vi kan ikke regne ut et beløp. Sjekk hvilken sats som gjaldt.`,
+        for_satsen:
+          `Satsen i kontrakten gjelder fra ${rateDate}, etter denne perioden. Hvilken sats gjaldt da? ` +
+          `Vi krever ingenting her før vi vet det.`,
+        for_kontrakten:
+          `Perioden er før kontrakten din startet (${context.contract.startDate}). Da gjaldt en annen ` +
+          `avtale, eller ingen. Vi krever ingenting her før vi vet hvilken sats som gjaldt.`,
+      };
 
       flags.push(
         buildFlag(context, {
           key: `sats:${summary.payslip.id}:${line.id}`,
-          title: 'Lavere timesats enn kontrakten',
+          ...(sure ? {} : { severity: 'bor_sjekkes' as const }),
+          title: sure ? 'Lavere timesats enn kontrakten' : 'Lavere timesats enn kontrakten — gjaldt en annen sats da?',
           periodLabel: summary.label,
           periodStart,
           periodEnd,
           message:
             `Kontrakten din sier ${formatKr(rate)} i timen, men linja «${line.label}» på lønnsslippen er ` +
             `betalt med ${formatKr(line.rateOre)}. For ${formatHours(lineHoursPaid)} blir differansen ` +
-            `${formatKr(amountOre)}. Har du fått lønnsøkning eller endret sats, kan kontraktsatsen i appen ` +
-            `være utdatert — sjekk hva som er riktig.`,
+            `${formatKr(differenceOre)}. ` +
+            (rateStatus === 'gjelder'
+              ? `Satsen i kontrakten gjelder fra ${rateDate}, før denne perioden.`
+              : why[rateStatus]),
           evidence: [
             ev('Sats i kontrakten', formatKr(rate)),
+            ev('Gjelder fra', context.contract.wageFrom ?? 'Ingen dato oppgitt'),
             ev('Sats på lønnsslippen', formatKr(line.rateOre)),
             ev('Differanse per time', formatKr(shortfallPerHour)),
             ev('Timer på linja', formatHours(lineHoursPaid)),
             ev('Linje på lønnsslippen', line.label),
+            ...(raisedLater
+              ? [ev('Senere lønnsslipp med kontraktens sats', raisedLater.label)]
+              : []),
           ],
           calculation: {
-            expression: `${formatHours(lineHoursPaid)} × (${formatKr(rate)} − ${formatKr(line.rateOre)}) = ${formatKr(amountOre)}`,
+            expression: `${formatHours(lineHoursPaid)} × (${formatKr(rate)} − ${formatKr(line.rateOre)}) = ${formatKr(differenceOre)}`,
             resultOre: amountOre,
           },
           amountOre,

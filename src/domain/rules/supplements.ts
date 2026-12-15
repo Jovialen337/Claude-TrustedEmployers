@@ -15,7 +15,16 @@ import {
   type PayslipCategory,
   type Supplement,
 } from '../schemas';
-import { buildFlag, contractRef, ev, numberParam, overlapCaveat, refsFromSummary } from './helpers';
+import {
+  buildFlag,
+  contractRef,
+  ev,
+  numberParam,
+  overlapCaveat,
+  periodRateEvidence,
+  rateForPeriod,
+  refsFromSummary,
+} from './helpers';
 import { addDays, isWithin } from '../time';
 import type { RuleContext, RuleFn } from './types';
 
@@ -91,6 +100,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
 
   for (const summary of context.summaries) {
     const { periodStart, periodEnd } = summary.payslip;
+    const valued = rateForPeriod(context, summary);
     const unexplainedPaidAfter = new Map<PayslipCategory, number>();
     const surplusBefore =
       previous !== null && followsDirectly(previous.end, periodStart) ? previous.surplus : new Map<PayslipCategory, number>();
@@ -108,7 +118,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
       for (const supplement of group) {
         const hours = roundHours(supplementHours(context.effective, supplement, periodStart, periodEnd));
         if (hours <= 0) continue;
-        const ore = expectedOre(supplement, hours, context.hourlyRateOre);
+        const ore = expectedOre(supplement, hours, valued.rateOre);
         expected += ore;
         const crossingHours = roundHours(
           supplementHours(
@@ -120,7 +130,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
           ),
         );
         if (crossingHours > 0) {
-          expectedCrossing += expectedOre(supplement, crossingHours, context.hourlyRateOre);
+          expectedCrossing += expectedOre(supplement, crossingHours, valued.rateOre);
         }
         rows.push(
           ev(
@@ -131,7 +141,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
         workings.push(
           supplement.rate.kind === 'per_hour_ore'
             ? `${formatHours(hours)} × ${formatKr(supplement.rate.value)}`
-            : `${formatHours(hours)} × ${formatKr(context.hourlyRateOre)} × ${formatPercent(supplement.rate.value)}`,
+            : `${formatHours(hours)} × ${formatKr(valued.rateOre)} × ${formatPercent(supplement.rate.value)}`,
         );
       }
 
@@ -145,7 +155,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
             (segment) => isWithin(segment.shift.date, periodStart, periodEnd),
           ),
         );
-        if (outHours > 0) expectedCrossingOut += expectedOre(supplement, outHours, context.hourlyRateOre);
+        if (outHours > 0) expectedCrossingOut += expectedOre(supplement, outHours, valued.rateOre);
       }
 
       const paid = categoryAmountOre(summary, category);
@@ -183,6 +193,7 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
               : []),
             ev('Differanse', formatKr(missing)),
             ...overlap.evidence,
+            ...(group.some((s) => s.rate.kind === 'percent') ? periodRateEvidence(valued) : []),
             ev('Kilde til satsen', group.map((s) => s.source).join('; ')),
             ev('Hvor satsen kommer fra', 'Kontrakten eller tariffavtalen din — ikke arbeidsmiljøloven'),
           ],

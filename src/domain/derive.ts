@@ -2,7 +2,7 @@
  * Values derived from the contract. Kept in one place so that every rule agrees on what
  * "contracted hours" and "your hourly rate" mean.
  */
-import type { Contract, RuleParams, Shift } from './schemas';
+import type { Contract, DateStr, RuleParams, Shift } from './schemas';
 
 /** Contracted weekly hours: the explicit figure if the contract states one, else stillingsprosent × full time. */
 export function contractedHoursPerWeek(contract: Contract): number {
@@ -28,6 +28,34 @@ export function effectiveHourlyRateOre(contract: Contract): number {
   const weekly = contractedHoursPerWeek(contract);
   if (weekly <= 0) return 0;
   return Math.round((contract.wage.amountOre * 12) / (weekly * 52));
+}
+
+/** Whether a period lies wholly inside the time the contract covers (start date to end date). */
+export function withinContract(contract: Contract, start: DateStr, end: DateStr): boolean {
+  return start >= contract.startDate && (contract.endDate === null || end <= contract.endDate);
+}
+
+/**
+ * Whether the contract's rate is known to be the one that applied to a pay period.
+ *
+ * - `gjelder`: yes — the period lies after the date the rate applies from.
+ * - `delvis`: the rate changed inside the period.
+ * - `for_satsen`: the period is before the rate's date; some other rate applied.
+ * - `for_kontrakten`: the period is before this contract started.
+ * - `udatert`: the rate has no date, so it is the rate *now*; whether it also applied then
+ *   cannot be told from the contract.
+ *
+ * One undated rate used to be applied to every payslip ever entered: after a raise to 210 kr,
+ * each earlier payslip correctly paid at 198,50 kr became a «sannsynlig feil».
+ */
+export type RateStatus = 'gjelder' | 'delvis' | 'for_satsen' | 'for_kontrakten' | 'udatert';
+
+export function contractRateStatus(contract: Contract, start: DateStr, end: DateStr): RateStatus {
+  if (end < contract.startDate) return 'for_kontrakten';
+  if (contract.wageFrom === null) return 'udatert';
+  if (end < contract.wageFrom) return 'for_satsen';
+  if (start < contract.wageFrom) return 'delvis';
+  return 'gjelder';
 }
 
 /**

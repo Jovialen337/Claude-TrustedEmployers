@@ -12,6 +12,7 @@ const base: Contract = {
   fullTimeHoursPerWeek: 37.5,
   contractedHoursPerWeek: null,
   wage: { kind: 'hourly', amountOre: 19850 },
+  wageFrom: null,
   tariffavtale: null,
   averagingAgreement: false,
   ...NO_AGREED_TERMS,

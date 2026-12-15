@@ -100,6 +100,11 @@ export const Contract = z.object({
   fullTimeHoursPerWeek: z.number().positive(),
   contractedHoursPerWeek: z.number().positive().nullable().default(null),
   wage: Wage,
+  /**
+   * The date `wage` applies from, when the user knows it. Without it the rate has no date, and
+   * a payslip paying less before a later one pays the contract rate may simply predate a rise.
+   */
+  wageFrom: DateStr.nullable().default(null),
   tariffavtale: z.string().nullable().default(null),
   averagingAgreement: z.boolean().default(false),
 

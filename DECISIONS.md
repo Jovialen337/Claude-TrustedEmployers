@@ -126,6 +126,22 @@ Format: `YYYY-MM-DD — topic — decision (why)`
   worked; before, it fell outside both payslips and was never claimed. Holiday-pay figures and
   wage deductions are still read per payslip, because they belong to one document and adding
   two year-to-date figures would invent a number.
+- **2026-12-15 — A contract's rate has a date, and so does the contract.** One rate with no
+  date was applied to every payslip ever entered. After a raise to 210 kr, each earlier payslip
+  paid correctly at 198,50 kr became a «sannsynlig feil». A new contract from July made May and
+  June «errors» too, and weeks before the start date counted as hours short of the stillings-
+  prosent. The contract now has `wageFrom`. A rate known to apply (`contractRateStatus` =
+  `gjelder`) gives a probable error as before. A period before the contract or before the
+  rate's date gives «bør sjekkes» and no amount, asking which rate applied then. Other amounts
+  for such a period (overtime, percentage supplements, unpaid hours) use the lower of the
+  contract's rate and the rate the payslip paid, so they are a minimum. An undated rate stays
+  «sannsynlig feil» unless a later payslip pays the contract rate *and* no earlier one did, because
+  a raise only goes one way. The demo was the test of that line: its planted May error (185 kr
+  between months at 198,50 kr) looks exactly like a raise to undated data. A contract read from
+  a document, or entered for the first time, gets its start date as the rate's date. A wage
+  changed later without a date is left undated. Workspaces saved before this keep `wageFrom:
+  null`, so the new rate is never applied backwards by a migration. Weeks and months outside
+  the contract's start and end dates are not measured against the stillingsprosent.
 
 ## Rules engine
 

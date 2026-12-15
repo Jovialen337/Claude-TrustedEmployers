@@ -31,6 +31,8 @@ import {
   isComplete,
   numberParam,
   overlapCaveat,
+  periodRateEvidence,
+  rateForPeriod,
   refsFromSummary,
   refsFromSegments,
   hoursTimesRateCalculation,
@@ -67,7 +69,6 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
   const weeklyLimit = weekly.value;
   const supplementPercent = supplement.value;
   const tolerance = numberParam(context.rule, 'tolerance_hours', 0.25);
-  const rate = context.hourlyRateOre;
 
   const excesses = dailyExcesses(context, dailyLimit, tolerance);
 
@@ -243,7 +244,8 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
     );
     const uncertain = overlap.uncertain || unknownOvertime.length > 0;
 
-    const calculation = hoursTimesRateCalculation(missing, rate, {
+    const valued = rateForPeriod(context, summary);
+    const calculation = hoursTimesRateCalculation(missing, valued.rateOre, {
       factor: supplementPercent / 100,
       factorLabel: formatPercent(supplementPercent),
     });
@@ -284,7 +286,8 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
           ev('Overtid vi regner ut', formatHours(computed)),
           ev('Overtid på lønnsslippen', formatHours(summary.paidOvertimeHours)),
           ev('Mangler', formatHours(missing)),
-          ev('Timelønn', formatKr(rate)),
+          ev('Timelønn', formatKr(valued.rateOre)),
+          ...periodRateEvidence(valued),
           ev('Tillegg', withSource(formatPercent(supplementPercent), supplement)),
           ...detail,
         ],
@@ -296,10 +299,11 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
   }
 
   /* ------------------------- 1b. overtidstimer betalt med for lav sats */
-  const requiredOvertimeRate = Math.round(rate * (1 + supplementPercent / 100));
   const rateTolerance = numberParam(context.rule, 'rate_tolerance_ore', 50);
 
   for (const summary of context.summaries) {
+    const valued = rateForPeriod(context, summary);
+    const requiredOvertimeRate = Math.round(valued.rateOre * (1 + supplementPercent / 100));
     for (const line of summary.payslip.lines) {
       if (!OVERTIME_CATEGORIES.includes(line.category as (typeof OVERTIME_CATEGORIES)[number])) continue;
       if (line.rateOre === null || line.hours === null || line.hours <= 0) continue;
@@ -315,12 +319,13 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
           periodStart: summary.payslip.periodStart,
           periodEnd: summary.payslip.periodEnd,
           message:
-            `Med timelønn ${formatKr(rate)} og ${formatPercent(supplementPercent)} tillegg ` +
+            `Med timelønn ${formatKr(valued.rateOre)} og ${formatPercent(supplementPercent)} tillegg ` +
             `(${supplement.label}) skal overtidstimene betales med ${formatKr(requiredOvertimeRate)}. ` +
             `Linja «${line.label}» er betalt med ${formatKr(line.rateOre)}. Differansen er ` +
             `${formatKr(shortfallPerHour)} per time for ${formatHours(line.hours)}.`,
           evidence: [
-            ev('Timelønn', formatKr(rate)),
+            ev('Timelønn', formatKr(valued.rateOre)),
+            ...periodRateEvidence(valued),
             ev('Tillegg', withSource(formatPercent(supplementPercent), supplement)),
             ev('Sats overtiden skal ha', formatKr(requiredOvertimeRate)),
             ev('Sats på lønnsslippen', formatKr(line.rateOre)),
@@ -348,7 +353,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
     const hours = roundHours(timeOff.reduce((sum, line) => sum + (line.hours ?? 0), 0));
     if (hours <= tolerance) continue;
 
-    const calculation = hoursTimesRateCalculation(hours, rate, {
+    const calculation = hoursTimesRateCalculation(hours, rateForPeriod(context, summary).rateOre, {
       factor: supplementPercent / 100,
       factorLabel: formatPercent(supplementPercent),
     });
