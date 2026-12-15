@@ -11,7 +11,7 @@
  * Money: this rule claims **only the supplement**. If the hours were not paid at all, the
  * base pay is claimed by `scheduled_vs_paid`, so the two never double count.
  */
-import { effectiveShifts } from '../aggregate';
+import { effectiveShifts, lineHours } from '../aggregate';
 import { formatHours, formatKr, formatPercent, hoursTimesRate, roundHours } from '../money';
 import {
   dailyLimit as resolveDailyLimit,
@@ -31,6 +31,7 @@ import {
   isComplete,
   numberParam,
   overlapCaveat,
+  paidRateOre,
   periodRateEvidence,
   rateForPeriod,
   refsFromSummary,
@@ -274,6 +275,11 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
           `(${supplement.label}). ` +
           `Her er bare selve tillegget regnet med — er timene heller ikke betalt som vanlige timer, ` +
           `kommer grunnlønna i tillegg (se «Er alle timene du jobbet betalt?»).` +
+          (summary.bankedHours > 0
+            ? ` Lønnsslippen viser ${formatHours(summary.bankedHours)} avspasering. Du og arbeidsgiver kan ` +
+              `avtale at selve overtidstimene tas ut som fri, men tillegget skal betales i penger — det ` +
+              `kan ikke avspaseres bort.`
+            : '') +
           (unknownOvertime.length > 0
             ? ` ${unknownOvertime.map((line) => `«${line.label}»`).join(', ')} har beløp, men ingen timer, ` +
               `så vi vet ikke hvor mange overtidstimer som er betalt der. Skriv inn timene for en sikker sjekk.`
@@ -285,6 +291,7 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
           ev('Grense per uke', withSource(formatHours(weeklyLimit), weekly)),
           ev('Overtid vi regner ut', formatHours(computed)),
           ev('Overtid på lønnsslippen', formatHours(summary.paidOvertimeHours)),
+          ...(summary.bankedHours > 0 ? [ev('Avspasert (timene tatt ut som fri)', formatHours(summary.bankedHours))] : []),
           ev('Mangler', formatHours(missing)),
           ev('Timelønn', formatKr(valued.rateOre)),
           ...periodRateEvidence(valued),
@@ -299,40 +306,84 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
   }
 
   /* ------------------------- 1b. overtidstimer betalt med for lav sats */
+  /*
+   * Each overtime line is measured against what it pays for (see `classifyOvertimeLine`): a
+   * full line against hour plus supplement, a supplement-only line against the supplement.
+   * A rate between the two fits neither reading, and is put as a question.
+   */
   const rateTolerance = numberParam(context.rule, 'rate_tolerance_ore', 50);
 
   for (const summary of context.summaries) {
     const valued = rateForPeriod(context, summary);
-    const requiredOvertimeRate = Math.round(valued.rateOre * (1 + supplementPercent / 100));
     for (const line of summary.payslip.lines) {
       if (!OVERTIME_CATEGORIES.includes(line.category as (typeof OVERTIME_CATEGORIES)[number])) continue;
-      if (line.rateOre === null || line.hours === null || line.hours <= 0) continue;
-      const shortfallPerHour = requiredOvertimeRate - line.rateOre;
-      if (shortfallPerHour <= rateTolerance) continue;
+      const kind = summary.overtimeLines.get(line.id) ?? 'ukjent';
+      const hours = lineHours(line);
+      const paidRate = paidRateOre(line);
+      if (kind === 'ukjent' || hours === null || hours <= 0 || paidRate === null) continue;
+      const pct = line.category === 'overtid_100' ? Math.max(100, supplementPercent) : supplementPercent;
+      const fullRate = Math.round(valued.rateOre * (1 + pct / 100));
+      const supplementRate = Math.round(valued.rateOre * (pct / 100));
 
-      const amountOre = hoursTimesRate(line.hours, shortfallPerHour);
+      if (kind === 'uklar') {
+        flags.push(
+          buildFlag(context, {
+            key: `sats:${summary.payslip.id}:${line.id}`,
+            severity: 'bor_sjekkes',
+            title: 'Uklart hva overtidslinja betaler for',
+            periodLabel: summary.label,
+            periodStart: summary.payslip.periodStart,
+            periodEnd: summary.payslip.periodEnd,
+            message:
+              `Linja «${line.label}» betaler ${formatKr(paidRate)} i timen. Er det hele overtidstimen, ` +
+              `skulle den vært ${formatKr(fullRate)}; er det bare tillegget, skulle den vært ` +
+              `${formatKr(supplementRate)}. Satsen passer med ingen av dem, så vi regner ikke ut et beløp. ` +
+              `Spør arbeidsgiver hva linja dekker.`,
+            evidence: [
+              ev('Sats på lønnsslippen', formatKr(paidRate)),
+              ev('Hele timen med tillegg', formatKr(fullRate)),
+              ev('Bare tillegget', formatKr(supplementRate)),
+              ev('Timer på linja', formatHours(hours)),
+              ...periodRateEvidence(valued),
+            ],
+            amountOre: null,
+            documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
+          }),
+        );
+        continue;
+      }
+
+      const required = kind === 'full' ? fullRate : supplementRate;
+      const shortfallPerHour = required - paidRate;
+      if (shortfallPerHour <= rateTolerance) continue;
+      const amountOre = hoursTimesRate(hours, shortfallPerHour);
       flags.push(
         buildFlag(context, {
           key: `sats:${summary.payslip.id}:${line.id}`,
-          title: 'Overtiden er betalt med for lav sats',
+          title: kind === 'full' ? 'Overtiden er betalt med for lav sats' : 'Overtidstillegget er for lavt',
           periodLabel: summary.label,
           periodStart: summary.payslip.periodStart,
           periodEnd: summary.payslip.periodEnd,
           message:
-            `Med timelønn ${formatKr(valued.rateOre)} og ${formatPercent(supplementPercent)} tillegg ` +
-            `(${supplement.label}) skal overtidstimene betales med ${formatKr(requiredOvertimeRate)}. ` +
-            `Linja «${line.label}» er betalt med ${formatKr(line.rateOre)}. Differansen er ` +
-            `${formatKr(shortfallPerHour)} per time for ${formatHours(line.hours)}.`,
+            kind === 'full'
+              ? `Med timelønn ${formatKr(valued.rateOre)} og ${formatPercent(pct)} tillegg ` +
+                `(${supplement.label}) skal overtidstimene betales med ${formatKr(fullRate)}. ` +
+                `Linja «${line.label}» er betalt med ${formatKr(paidRate)}. Differansen er ` +
+                `${formatKr(shortfallPerHour)} per time for ${formatHours(hours)}.`
+              : `Linja «${line.label}» betaler bare tillegget, og selve timen står på en annen linje. Med ` +
+                `timelønn ${formatKr(valued.rateOre)} skal tillegget være ${formatPercent(pct)}, altså ` +
+                `${formatKr(supplementRate)} i timen. Linja betaler ${formatKr(paidRate)}. Differansen er ` +
+                `${formatKr(shortfallPerHour)} per time for ${formatHours(hours)}.`,
           evidence: [
             ev('Timelønn', formatKr(valued.rateOre)),
             ...periodRateEvidence(valued),
-            ev('Tillegg', withSource(formatPercent(supplementPercent), supplement)),
-            ev('Sats overtiden skal ha', formatKr(requiredOvertimeRate)),
-            ev('Sats på lønnsslippen', formatKr(line.rateOre)),
-            ev('Timer på linja', formatHours(line.hours)),
+            ev('Tillegg', withSource(formatPercent(pct), supplement)),
+            ev(kind === 'full' ? 'Sats overtiden skal ha' : 'Tillegget per time', formatKr(required)),
+            ev('Sats på lønnsslippen', formatKr(paidRate)),
+            ev('Timer på linja', formatHours(hours)),
           ],
           calculation: {
-            expression: `${formatHours(line.hours)} × (${formatKr(requiredOvertimeRate)} − ${formatKr(line.rateOre)}) = ${formatKr(amountOre)}`,
+            expression: `${formatHours(hours)} × (${formatKr(required)} − ${formatKr(paidRate)}) = ${formatKr(amountOre)}`,
             resultOre: amountOre,
           },
           amountOre,
@@ -340,46 +391,6 @@ export const overtime: RuleFn = (context: RuleContext): Flag[] => {
         }),
       );
     }
-  }
-
-  /* ------------- 1c. avspasering kan ikke erstatte selve overtidstillegget */
-  for (const summary of context.summaries) {
-    const timeOff = summary.payslip.lines.filter((line) => line.category === 'avspasering');
-    if (timeOff.length === 0) continue;
-    const paidSupplement = summary.byCategory.get('overtid_40')?.amountOre ?? 0;
-    const paidSupplement100 = summary.byCategory.get('overtid_100')?.amountOre ?? 0;
-    if (paidSupplement + paidSupplement100 > 0) continue;
-
-    const hours = roundHours(timeOff.reduce((sum, line) => sum + (line.hours ?? 0), 0));
-    if (hours <= tolerance) continue;
-
-    const calculation = hoursTimesRateCalculation(hours, rateForPeriod(context, summary).rateOre, {
-      factor: supplementPercent / 100,
-      factorLabel: formatPercent(supplementPercent),
-    });
-
-    flags.push(
-      buildFlag(context, {
-        key: `avspasering:${summary.payslip.id}`,
-        title: 'Overtiden er tatt ut som fri, men tillegget mangler',
-        periodLabel: summary.label,
-        periodStart: summary.payslip.periodStart,
-        periodEnd: summary.payslip.periodEnd,
-        message:
-          `Lønnsslippen viser ${formatHours(hours)} avspasering. Du og arbeidsgiver kan avtale at selve ` +
-          `overtidstimene tas ut som fri, men overtidstillegget skal likevel betales i penger — det kan ` +
-          `ikke avspaseres bort. Vi finner ingen overtidslinje med tillegg på denne slippen.`,
-        evidence: [
-          ...timeOff.map((line) => ev(line.label, formatHours(line.hours ?? 0))),
-          ev('Avspasert til sammen', formatHours(hours)),
-          ev('Tillegg', withSource(formatPercent(supplementPercent), supplement)),
-          ev('Overtidstillegg betalt', formatKr(paidSupplement + paidSupplement100)),
-        ],
-        calculation,
-        amountOre: calculation.resultOre,
-        documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
-      }),
-    );
   }
 
   /* ------------------------------------------------- 2. merarbeid, forklart én gang */

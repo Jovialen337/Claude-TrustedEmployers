@@ -11,6 +11,7 @@ import {
   payslipSummary,
   comparePayslips,
   reconcilePayslips,
+  type LineReading,
   plannedShifts,
   segmentsOf,
   spanTooLong,
@@ -18,6 +19,7 @@ import {
 } from './aggregate';
 import { applyPaidBreak, contractedHoursPerWeek, effectiveHourlyRateOre, withinContract } from './derive';
 import { applyOverrides, DEFAULT_RULESET } from './ruleset';
+import { overtimeSupplementPercent as resolveOvertimeSupplementPercent } from './thresholds';
 import { actualHoursVsContract } from './rules/actualHours';
 import { breaks } from './rules/breaks';
 import { contractContents } from './rules/contractContents';
@@ -210,6 +212,16 @@ export function runCheck(workspace: Workspace, options: RunCheckOptions = {}): C
   const contractedWeeklyHours = contractedHoursPerWeek(contract);
   const hourlyRateOre = effectiveHourlyRateOre(contract);
 
+  // Every rule reads a payslip's lines the same way: which overtime lines pay the whole hour
+  // and which only the supplement depends on the supplement in force, so it is settled once.
+  const overtimeRule = ruleSet.rules.find((rule) => rule.id === 'overtime');
+  const reading: LineReading = {
+    contractRateOre: hourlyRateOre,
+    overtimeSupplementPercent: overtimeRule
+      ? resolveOvertimeSupplementPercent(contract, overtimeRule).value
+      : 40,
+  };
+
   const baseContext: Omit<RuleContext, 'rule'> = {
     contract,
     shifts: workspace.shifts,
@@ -219,8 +231,8 @@ export function runCheck(workspace: Workspace, options: RunCheckOptions = {}): C
     planned: segmentsOf(plannedShifts(workTimeShifts)),
     weeks,
     months,
-    summaries: reconcilePayslips(workspace.payslips),
-    payslipSummaries: [...workspace.payslips].sort(comparePayslips).map(payslipSummary),
+    summaries: reconcilePayslips(workspace.payslips, reading),
+    payslipSummaries: [...workspace.payslips].sort(comparePayslips).map((p) => payslipSummary(p, reading)),
     hourlyRateOre,
     contractedWeeklyHours,
     fullTimeHoursPerWeek: contract.fullTimeHoursPerWeek,

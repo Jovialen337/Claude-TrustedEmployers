@@ -5,7 +5,16 @@
  * tariff agreement, so this rule uses only the windows and rates the user has entered from
  * their own papers. With nothing entered, it says so instead of guessing a rate.
  */
-import { categoryAmountOre, explainedByPreviousPeriod, followsDirectly, supplementHours, surplusForNext } from '../aggregate';
+import {
+  categoryAmountOre,
+  explainedByPreviousPeriod,
+  followsDirectly,
+  lineHours,
+  payslipBaseRateOre,
+  supplementHours,
+  surplusForNext,
+  type PayslipSummary,
+} from '../aggregate';
 import { formatHours, formatKr, formatPercent, hoursTimesRate, mulOre, roundHours } from '../money';
 import {
   CATEGORY_LABELS,
@@ -27,6 +36,24 @@ import {
 } from './helpers';
 import { addDays, isWithin } from '../time';
 import type { RuleContext, RuleFn } from './types';
+
+/**
+ * The holiday supplement paid inside a holiday line's rate. Payroll often pays holiday hours on
+ * one line, «Helligdag 100 %, 8 t × 397,00», with the supplement in the rate instead of on a line
+ * of its own. Read as hours only, that claimed the whole supplement again. What the line pays
+ * above the payslip's ordinary rate is the supplement.
+ */
+function embeddedHolidaySupplementOre(summary: PayslipSummary, contractRateOre: number): number {
+  const base = payslipBaseRateOre(summary.payslip, contractRateOre);
+  return summary.payslip.lines
+    .filter((line) => line.category === 'helligdag_arbeid')
+    .reduce((sum, line) => {
+      const hours = lineHours(line);
+      const rate = line.rateOre ?? (hours !== null && hours > 0 ? Math.round(line.amountOre / hours) : null);
+      if (hours === null || rate === null) return sum;
+      return sum + Math.max(0, hoursTimesRate(hours, rate - base));
+    }, 0);
+}
 
 function expectedOre(supplement: Supplement, hours: number, hourlyRateOre: number): number {
   return supplement.rate.kind === 'per_hour_ore'
@@ -158,7 +185,8 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
         if (outHours > 0) expectedCrossingOut += expectedOre(supplement, outHours, valued.rateOre);
       }
 
-      const paid = categoryAmountOre(summary, category);
+      const embedded = category === 'helligdagstillegg' ? embeddedHolidaySupplementOre(summary, context.hourlyRateOre) : 0;
+      const paid = categoryAmountOre(summary, category) + embedded;
       const prepaid = Math.min(expectedCrossing, surplusBefore.get(category) ?? 0);
       // The same ledger as for the hours (see `surplusForNext`): what this period paid beyond
       // its own share, capped at what its shifts carried over the end.
@@ -188,6 +216,9 @@ export const supplements: RuleFn = (context: RuleContext): Flag[] => {
             ...rows,
             ev('Skulle hatt', formatKr(expected)),
             ev('På lønnsslippen', formatKr(paid)),
+            ...(embedded > 0
+              ? [ev('Herav i satsen på helligdagslinja', `${formatKr(embedded)} over vanlig timelønn`)]
+              : []),
             ...(carriedIn > 0
               ? [ev('Betalt på forrige lønnsslipp', `${formatKr(carriedIn)} for vakt som startet før perioden`)]
               : []),

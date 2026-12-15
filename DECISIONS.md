@@ -151,6 +151,22 @@ Format: `YYYY-MM-DD — topic — decision (why)`
   in all, not 1 200. A contract rate below the minimum is still said, as «bør sjekkes» without
   an amount, since the term is invalid whatever the payslips show. The minimum the user enters
   still has no date of its own; it is taken to apply to every payslip entered.
+- **2026-12-15 — Each pay line is read once, for what it pays.** Three line types were read
+  as something else. (1) «Overtidstillegg 40 %, 3 t × 79,40 kr» pays only the supplement, with
+  the hour on the ordinary line; measured as a full overtime rate, it was «underpaid» by
+  198,50 kr an hour. (2) «Avspasering» with an amount is time off taken and paid, not overtime
+  banked, but was claimed the 40 % supplement. (3) «Helligdag 100 %, 8 t × 397,00 kr» carries
+  the holiday supplement in its rate, and the supplement was claimed again. Lines are now
+  classified once, in the summary every rule reads (`classifyOvertimeLine`), against the
+  payslip's own ordinary rate. Up to base × pct (plus 5 % of base) is supplement only. At or
+  above the base rate is the whole hour, since a supplement under 100 % cannot reach the base
+  rate alone; with a 100 % supplement only a rate near base × 2 is. Anything between is
+  «bør sjekkes» with no amount, because a real underpaid hour must not vanish by being read as
+  a supplement. Supplement-only hours are not paid hours. Avspasering with hours and no amount
+  is banked: its hours count as paid (settled in time off), the supplement is still owed, and
+  that is now one flag, not three. Holiday lines count what they pay above the ordinary rate
+  as holiday supplement. Extraction can now return «avspasering» and «trekk», and is told to
+  leave missing hours and rates empty rather than work them out.
 
 ## Rules engine
 

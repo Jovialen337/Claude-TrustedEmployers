@@ -6,7 +6,7 @@
  * overtime (§ 10-6).
  */
 import { describe, expect, it } from 'vitest';
-import { check, contract, flagsFor, line, ordinaryLine, payslip, shift } from './fixtures';
+import { check, contract, flagsFor, line, ordinaryLine, payslip, shift, supplement } from './fixtures';
 
 const AUGUST = { start: '2026-08-01', end: '2026-08-31' };
 
@@ -367,10 +367,13 @@ describe('avspasering av overtid (§ 10-6)', () => {
         ]),
       ],
     });
-    const flag = flagsFor(result, 'overtime').find((f) => f.id.includes('avspasering'))!;
-    expect(flag).toBeDefined();
-    expect(flag.amountOre).toBe(15880);
-    expect(flag.message).toContain('kan ikke avspaseres bort');
+    // Ett flagg for tillegget, og grunnlønna for de to timene er gjort opp i fri.
+    const money = result.flags.filter((f) => f.amountOre !== null && f.severity === 'sannsynlig_feil');
+    expect(money).toHaveLength(1);
+    expect(money[0]!.ruleId).toBe('overtime');
+    expect(money[0]!.amountOre).toBe(15880);
+    expect(money[0]!.message).toContain('kan ikke avspaseres bort');
+    expect(result.totals.estimatedOwedOre).toBe(15880);
   });
 
   it('krever ingenting når tillegget alt er betalt', () => {
@@ -384,7 +387,64 @@ describe('avspasering av overtid (§ 10-6)', () => {
         ]),
       ],
     });
-    expect(flagsFor(result, 'overtime').filter((f) => f.id.includes('avspasering'))).toHaveLength(0);
+    // Alt er betalt: ingen regel skal finne noe å kreve.
+    expect(result.flags.filter((f) => f.severity === 'sannsynlig_feil')).toHaveLength(0);
+    expect(result.totals.estimatedOwedOre).toBe(0);
+  });
+
+  it('avspasering som tas ut og betales, er ikke opptjent overtid', () => {
+    const shifts = ['02', '03', '04', '05', '06', '09', '10', '11', '12', '13'].map((d) =>
+      shift(`2026-03-${d}`, '08:00', '15:30', { kind: 'jobbet' }),
+    );
+    const result = check({
+      shifts,
+      payslips: [
+        payslip('2026-03-01', '2026-03-31', [ordinaryLine(75), line('avspasering', 7.5, 19850, 148875, 'Avspasering')]),
+      ],
+    });
+    expect(result.totals.estimatedOwedOre).toBe(0);
+  });
+});
+
+describe('hva en overtidslinje betaler for', () => {
+  const longDay = [shift('2026-03-04', '08:00', '20:00', { kind: 'jobbet' })];
+  const run = (lines: ReturnType<typeof line>[]) =>
+    check({ shifts: longDay, payslips: [payslip('2026-03-01', '2026-03-31', lines)] });
+
+  it('en linje med bare tillegget er ikke en underbetalt overtidstime', () => {
+    const supplementOnly = line('overtid_40', 3, 7940, 23820, 'Overtidstillegg 40 %');
+    expect(run([ordinaryLine(12), supplementOnly]).totals.estimatedOwedOre).toBe(0);
+    expect(run([ordinaryLine(9), line('avspasering', 3, null, 0, 'Avspasering'), supplementOnly]).totals.estimatedOwedOre).toBe(0);
+    expect(run([ordinaryLine(9), line('overtid_40', 3, 27790, 83370, 'Overtid 40 %')]).totals.estimatedOwedOre).toBe(0);
+  });
+
+  it('en overtidstime betalt med vanlig sats mangler tillegget', () => {
+    const result = run([ordinaryLine(9), line('overtid_40', 3, 19850, 59550, 'Overtid')]);
+    const flag = result.flags.find((f) => f.id.includes(':sats:'))!;
+    expect(flag.severity).toBe('sannsynlig_feil');
+    expect(flag.amountOre).toBe(23820);
+  });
+
+  it('en sats mellom tillegget og grunnlønna gir et spørsmål, ikke et krav', () => {
+    const result = run([ordinaryLine(9), line('overtid_40', 3, 15000, 45000, 'Overtid')]);
+    const flag = result.flags.find((f) => f.id.includes(':sats:'))!;
+    expect(flag.severity).toBe('bor_sjekkes');
+    expect(flag.amountOre).toBeNull();
+  });
+
+  it('helligdagssats med tillegget i satsen krever ikke tillegget en gang til', () => {
+    const result = check({
+      contract: contract({
+        supplements: [
+          supplement({ id: 'hd', kind: 'helligdag', label: 'Helligdagstillegg 100 %', fromTime: null, toTime: null, rate: { kind: 'percent', value: 100 } }),
+        ],
+      }),
+      shifts: [shift('2026-05-12', '08:00', '16:00', { kind: 'jobbet' }), shift('2026-05-14', '08:00', '16:00', { kind: 'jobbet' })],
+      payslips: [payslip('2026-05-01', '2026-05-31', [ordinaryLine(8), line('helligdag_arbeid', 8, 39700, 317600, 'Helligdag 100 %')])],
+    });
+    expect(result.totals.estimatedOwedOre).toBe(0);
+    // Timene på helligdagslinja er betalte timer.
+    expect(flagsFor(result, 'scheduled_vs_paid').filter((f) => f.amountOre !== null)).toHaveLength(0);
   });
 });
 

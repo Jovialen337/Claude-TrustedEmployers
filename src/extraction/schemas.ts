@@ -75,6 +75,8 @@ export const ExtractedPayslipLine = z.object({
     'helligdagstillegg',
     'fastlonn',
     'feriepenger',
+    'trekk',
+    'avspasering',
     'annet',
   ]),
   hours: nullableNumber,

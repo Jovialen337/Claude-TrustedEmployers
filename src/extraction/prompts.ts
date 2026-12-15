@@ -57,12 +57,19 @@ appen gjør det selv, og skiller mellom «dette står i kontrakten» og «dette 
 Ta med én linje per linje på slippen, med teksten slik den står ("label"). Velg kategori:
 - ordinaer: vanlige timer
 - merarbeid: timer utover avtalt arbeidstid, men uten overtidstillegg
-- overtid_40 / overtid_100: overtid med 40 % eller 100 % tillegg
+- overtid_40 / overtid_100: overtid med 40 % eller 100 % tillegg — både linjer som betaler hele
+  timen og linjer som bare betaler tillegget («Overtidstillegg 40 %»)
 - helligdag_arbeid: timer arbeidet på helligdag, ført som egne timer
 - kveldstillegg / nattillegg / helgetillegg / helligdagstillegg: tillegg i kroner
 - fastlonn: fast månedslønn uten timetall
 - feriepenger: utbetalte eller avsatte feriepenger
-- annet: alt annet, for eksempel utlegg eller trekk
+- trekk: trekk i lønn
+- avspasering: overtid som er satt inn i en timebank eller tatt ut som fri
+- annet: alt annet, for eksempel utlegg
+
+Skriv timer, sats og beløp akkurat slik de står. Står det ingen timer eller ingen sats på en
+linje, skal feltet være null — ikke regn det ut selv. Appen avgjør hva linja betaler for ut fra
+satsen.
 
 Ta også med periode (fra og til), bruttolønn, feriepengegrunnlag og avsatte feriepenger hvis
 det står på slippen.`,

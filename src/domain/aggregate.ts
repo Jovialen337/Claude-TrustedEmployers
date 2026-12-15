@@ -335,6 +335,70 @@ export interface PayslipSummary {
    * amounts in these categories cannot be sure.
    */
   overlapCategories: PayslipCategory[];
+  /** How each overtime line was read, by line id. See `classifyOvertimeLine`. */
+  overtimeLines: Map<string, OvertimeLineKind>;
+  /**
+   * Overtime hours turned into time off and not paid in money now: avspasering lines with
+   * hours and no amount. Their base pay is settled in time, so they count as paid hours; the
+   * 40 % supplement is not, and is still owed in money (AML § 10-6 tolvte ledd).
+   */
+  bankedHours: number;
+}
+
+/**
+ * What an overtime line pays for, read off its rate against the base rate on the same payslip.
+ *
+ * - `full`: the hour, with or without enough supplement: at least the base rate.
+ * - `tillegg`: only the supplement, around base × pct or less; the hour is on another line.
+ * - `uklar`: between the two, where neither reading fits; the rules ask instead of choosing.
+ * - `ukjent`: no rate can be read.
+ *
+ * Reading a supplement-only line «Overtidstillegg 40 %, 3 t × 79,40» as full overtime pay made
+ * every such payslip «underpaid» by 198,50 kr an hour.
+ */
+export type OvertimeLineKind = 'full' | 'tillegg' | 'uklar' | 'ukjent';
+
+/** How far, as a share of the base rate, a rate may sit from the expected one and still match. */
+const RATE_MATCH_SHARE = 0.05;
+
+export function classifyOvertimeLine(
+  line: PayslipLine,
+  baseRateOre: number,
+  supplementPercent: number,
+): OvertimeLineKind {
+  const rate =
+    line.rateOre !== null && line.rateOre > 0
+      ? line.rateOre
+      : line.hours !== null && line.hours > 0 && line.amountOre > 0
+        ? line.amountOre / line.hours
+        : null;
+  if (rate === null || baseRateOre <= 0) return 'ukjent';
+  const share = rate / baseRateOre;
+  const pct = (line.category === 'overtid_100' ? 100 : supplementPercent) / 100;
+  if (share <= pct + RATE_MATCH_SHARE) return 'tillegg';
+  // At or above the base rate, a line pays the hour itself: a supplement below 100 % can never
+  // reach the base rate on its own. It may still pay too little supplement — the rate check
+  // measures that. With a 100 % supplement the two readings meet at the base rate, so there
+  // only a rate near base × 2 is read as the whole hour.
+  const fullFrom = pct + RATE_MATCH_SHARE < 1 ? 1 : 1 + pct - RATE_MATCH_SHARE;
+  if (share >= fullFrom) return 'full';
+  return 'uklar';
+}
+
+/** What a summary needs to know to read a payslip's lines. */
+export interface LineReading {
+  /** The contract's hourly rate, used when the payslip itself shows no ordinary rate. */
+  contractRateOre: number;
+  /** The overtime supplement in force, in percent. */
+  overtimeSupplementPercent: number;
+}
+
+const DEFAULT_READING: LineReading = { contractRateOre: 0, overtimeSupplementPercent: 40 };
+
+/** The base rate to read a payslip's other lines against: its own ordinary rate, if it has one. */
+export function payslipBaseRateOre(payslip: Payslip, fallbackOre: number): number {
+  const ordinary = payslip.lines.find((line) => line.category === 'ordinaer' && line.rateOre !== null && line.rateOre > 0);
+  return ordinary?.rateOre ?? fallbackOre;
 }
 
 /**
@@ -372,9 +436,19 @@ export function payslipLabel(payslip: Payslip): string {
   return `Lønn for ${payslip.periodStart} – ${payslip.periodEnd}`;
 }
 
-function summarize(payslip: Payslip, sources: Payslip[], label: string): PayslipSummary {
+function summarize(
+  payslip: Payslip,
+  sources: Payslip[],
+  label: string,
+  reading: LineReading = DEFAULT_READING,
+): PayslipSummary {
   const byCategory = new Map<PayslipCategory, CategoryTotal>();
   const hoursUnknown: PayslipLine[] = [];
+  const overtimeLines = new Map<string, OvertimeLineKind>();
+  const baseRate = payslipBaseRateOre(payslip, reading.contractRateOre);
+  /** Hours on supplement-only overtime lines: the hour itself is paid on another line. */
+  let supplementOnlyHours = 0;
+  let bankedHours = 0;
 
   for (const line of payslip.lines) {
     const current = byCategory.get(line.category) ?? { hours: 0, amountOre: 0, rateOre: null, labels: [] };
@@ -390,6 +464,16 @@ function summarize(payslip: Payslip, sources: Payslip[], label: string): Payslip
       (WORK_HOUR_CATEGORIES as readonly PayslipCategory[]).includes(line.category)
     ) {
       hoursUnknown.push(line);
+    }
+    if ((OVERTIME_CATEGORIES as readonly PayslipCategory[]).includes(line.category)) {
+      const kind = classifyOvertimeLine(line, baseRate, reading.overtimeSupplementPercent);
+      overtimeLines.set(line.id, kind);
+      if (kind === 'tillegg') supplementOnlyHours += hours ?? 0;
+    }
+    // Avspasering with no money is overtime put in the time bank now. With money, it is time
+    // off taken from the bank and paid — a day not worked, which pays for no hours worked.
+    if (line.category === 'avspasering' && line.amountOre === 0 && (line.hours ?? 0) > 0) {
+      bankedHours += line.hours ?? 0;
     }
   }
 
@@ -413,18 +497,20 @@ function summarize(payslip: Payslip, sources: Payslip[], label: string): Payslip
     payslip,
     sources,
     label,
-    paidWorkHours: sumHours(WORK_HOUR_CATEGORIES),
+    paidWorkHours: sumHours(WORK_HOUR_CATEGORIES) - supplementOnlyHours + bankedHours,
     paidOvertimeHours: sumHours(OVERTIME_CATEGORIES),
     byCategory,
     grossOre: payslip.grossOre ?? linesTotalOre,
     linesTotalOre,
     hoursUnknown,
     overlapCategories,
+    overtimeLines,
+    bankedHours,
   };
 }
 
-export function payslipSummary(payslip: Payslip): PayslipSummary {
-  return summarize(payslip, [payslip], payslipLabel(payslip));
+export function payslipSummary(payslip: Payslip, reading: LineReading = DEFAULT_READING): PayslipSummary {
+  return summarize(payslip, [payslip], payslipLabel(payslip), reading);
 }
 
 /** Total order on payslips that uses only what they contain, never the order they came in. */
@@ -449,7 +535,10 @@ export function comparePayslips(a: Payslip, b: Payslip): number {
  * reading — the later one replaces the earlier — may hide a shortfall; `overlapCategories`
  * says where, and the rules say so instead of being sure.
  */
-export function reconcilePayslips(payslips: readonly Payslip[]): PayslipSummary[] {
+export function reconcilePayslips(
+  payslips: readonly Payslip[],
+  reading: LineReading = DEFAULT_READING,
+): PayslipSummary[] {
   const sorted = [...payslips].sort(comparePayslips);
   const clusters: Payslip[][] = [];
   let clusterEnd = '';
@@ -465,7 +554,7 @@ export function reconcilePayslips(payslips: readonly Payslip[]): PayslipSummary[
   }
 
   return clusters.map((cluster) => {
-    if (cluster.length === 1) return payslipSummary(cluster[0]!);
+    if (cluster.length === 1) return payslipSummary(cluster[0]!, reading);
     const sources = [...cluster].sort((a, b) => a.id.localeCompare(b.id));
     const periodStart = sources.reduce((min, p) => (p.periodStart < min ? p.periodStart : min), sources[0]!.periodStart);
     const periodEnd = sources.reduce((max, p) => (p.periodEnd > max ? p.periodEnd : max), sources[0]!.periodEnd);
@@ -482,7 +571,7 @@ export function reconcilePayslips(payslips: readonly Payslip[]): PayslipSummary[
       feriepengerAccruedOre: null,
       documentRef: sources.find((p) => p.documentRef !== null)?.documentRef ?? null,
     };
-    return summarize(merged, sources, `${payslipLabel(merged)} (${sources.length} lønnsslipper lest sammen)`);
+    return summarize(merged, sources, `${payslipLabel(merged)} (${sources.length} lønnsslipper lest sammen)`, reading);
   });
 }
 
@@ -491,13 +580,20 @@ export function reconcilePayslips(payslips: readonly Payslip[]): PayslipSummary[
  * larger of them counts — the reading where one payslip replaces the other.
  */
 export function paidWorkHoursIfReplaced(summary: PayslipSummary): number {
-  return (WORK_HOUR_CATEGORIES as readonly PayslipCategory[]).reduce((sum, category) => {
-    if (!summary.overlapCategories.includes(category)) return sum + (summary.byCategory.get(category)?.hours ?? 0);
+  const merged = summary.sources.length > 1;
+  const work = (WORK_HOUR_CATEGORIES as readonly PayslipCategory[]).reduce((sum, category) => {
     const perSource = summary.sources.map((source) =>
-      source.lines.filter((l) => l.category === category).reduce((h, l) => h + (lineHours(l) ?? 0), 0),
+      source.lines
+        .filter((line) => line.category === category)
+        .reduce((hours, line) => {
+          const id = merged ? `${source.id}:${line.id}` : line.id;
+          return summary.overtimeLines.get(id) === 'tillegg' ? hours : hours + (lineHours(line) ?? 0);
+        }, 0),
     );
+    if (!summary.overlapCategories.includes(category)) return sum + perSource.reduce((a, b) => a + b, 0);
     return sum + Math.max(0, ...perSource);
   }, 0);
+  return work + summary.bankedHours;
 }
 
 export function categoryAmountOre(summary: PayslipSummary, category: PayslipCategory): number {
