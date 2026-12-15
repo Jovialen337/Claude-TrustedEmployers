@@ -1,0 +1,222 @@
+[
+  {
+    "id": "K1",
+    "dimensjon": "D3",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "To lønnsslipper for samme periode sammenlignes hver for seg med ALLE timene i perioden, og ingenting oppdager at periodene overlapper. Hovedslipp + korreksjonsslipp der alt er betalt gir 17 071,00 kr sannsynlig_feil (riktig: 79,40 kr). Vanligere tilfelle: en egen feriepengeslipp for juni (bare en feriepengelinje, ingen timer) gir hele juni som «120,0 t jobbet, men ikke betalt» = 23 820,00 kr sannsynlig_feil, der kravet er 0. Vetotype 1: et pengekrav som ikke finnes, fra riktige data.",
+    "hvor": "src/domain/rules/scheduledVsPaid.ts:50-60; src/domain/rules/overtime.ts:200-213; src/domain/rules/supplements.ts:91-132; src/domain/engine.ts:158-185 (ingen overlappsjekk blant de umulige dataene)",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_two_payslips.ts → timer:korrigering 16 078,50 + timer:hoved 595,50 + overtime:hoved 317,60 + overtime:korrigering 79,40 = 17 071,00 kr. For hånd: 9 × 8 t + 12 t = 84 t jobbet; betalt 81 t ordinær + 3 t overtid = 84 t; uke 11 har 44 t → 4 t overtid (maks av døgn 3 t og uke 4 t), 3 t betalt med tillegg → 1 t × 79,40 = 79,40 kr er det eneste ekte kravet. Kontroll med én slipp: npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/pk_controls.ts → 79,40. Eget tilfelle: npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/pk_k1_feriepenger.ts → 20 dager × 6 t = 120 t, 120 t betalt, pluss feriepengeslipp 01.06–30.06 → timer:juni-feriepenger 23 820,00 kr sannsynlig_feil; uten feriepengeslippen 0,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K2",
+    "dimensjon": "D1",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "Avspasering. § 10-6 (12) lar overtidstimene tas ut som fri; (11) krever tillegget i penger. Appen krever likevel grunnlønna for de avspaserte timene (avspasering er ikke i WORK_HOUR_CATEGORIES) og krever tillegget to ganger (regel 1 og 1c). Testscenarioet i tests/more-laws.test.ts:283 (11 t dag, 9 t ordinær + «Avspasert overtid 2 t» 0 kr) gir 714,60 kr sannsynlig_feil, der 158,80 kr er riktig. Et uttak fra tidsbanken uten overtid i perioden («Avspasering 7,5 t» til ordinær sats) gir 595,50 kr «tillegget mangler» som ikke finnes.",
+    "hvor": "src/domain/rules/overtime.ts:200-213 og :304-345; src/domain/rules/scheduledVsPaid.ts:50-60; src/domain/schemas.ts:235-241",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/pk_k2_k7_testscenario.ts (A) → timer 397,00 + avspasering 158,80 + overtid 158,80 = 714,60 kr; riktig 2 t × 198,50 × 40 % = 158,80. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_avspasering.ts → 595,50 + 238,20 + 238,20 = 1 071,90 (riktig 3 t × 79,40 = 238,20). npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_avspasering_uttak.ts → 10 × 7,5 t = 75 t jobbet og betalt, ingen dag over 9 t eller uke over 40 t, likevel avspasering-flagget 7,5 t × 79,40 = 595,50 kr sannsynlig_feil. Lovtekst: grep -n \"tas ut i form av arbeidsfri\" docs/lovtekst/arbeidsmiljoloven.txt → linje 1284; tillegget linje 1283.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K3",
+    "dimensjon": "D3",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "En linje med beløp men uten timer (hours = null) teller som 0 betalte timer, så en riktig betalt måned blir krevd i sin helhet. Begge inndataveiene lager slike linjer: skjemaets nye linje har hours: null og timefeltet kan stå tomt (lonnsslipper/page.tsx:20 og :168), og ExtractedPayslip.hours er nullable (extraction/schemas.ts:80) uten at timene kan rettes på les-siden (les/page.tsx:416 viser bare «—»). Samme feilklasse som fastlønnsfeilen som alt er rettet i scheduledVsPaid.ts:65-72.",
+    "hvor": "src/domain/aggregate.ts:293 (line.hours ?? 0) og :308; src/domain/rules/scheduledVsPaid.ts:50-60",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_no_hours.ts → 5 × 8 t = 40 t jobbet; linje «Lønn» ordinær 7 940,00 kr = 40 × 198,50 (hele lønna), hours null → «40,0 t jobbet, men ikke betalt» 7 940,00 kr sannsynlig_feil. Med sats 198,50 på linja (timene kan regnes ut: 7 940 / 198,50 = 40) blir resultatet det samme.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K4",
+    "dimensjon": "D3",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Overlappende eller like vakter summeres. Den samme uka limt inn to ganger gir 10 222,75 kr sannsynlig_feil; limt inn én gang 0. Blokkeren som skal stoppe «mer enn 24 timer på en dag» (engine.ts:165-170) kan aldri slå til: den ser på ett segment av gangen, og shiftSegments (time.ts:206-216) lager aldri et segment over 24 t. To vakter 04–20 samme dato (32 t på ett døgn) gir ingen blokker og 5 002,20 kr. Ikke veto: dataene er feil (dobbelt registrert), men de er påviselig umulige, og appens egen regel om umulige data dekker dem.",
+    "hvor": "src/domain/engine.ts:165-170; src/domain/time.ts:206-216; src/app/vakter/page.tsx:87 og :136 (legger til uten duplikatsjekk)",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_overlap.ts → 5 × (8 t − 30 min) = 37,5 t, dobbelt = 75 t; betalt 37,5 → 37,5 × 198,50 = 7 443,75 + (75 − 40) × 79,40 = 2 779,00 = 10 222,75 kr; kontroll én innliming 0,00. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/pk_k4_k20_m16.ts → blockers [], 16 t × 198,50 = 3 176,00 + 23 t × 79,40 = 1 826,20.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K5",
+    "dimensjon": "D3",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "Overføringen av betalt-men-ikke-forklart tid ryker når to nattevakter etter hverandre krysser månedsskiftet. Februar-slippens overskudd fra 28.02-vakta blir spist av januar-vaktas timer, så mars krever 6 t (og nattillegget) som allerede er betalt. Dette er nøyaktig konvensjonen carryInHours ble skrevet for (aggregate.ts:84-99), og regresjonen gir det samme falske sannsynlig_feil-kravet hver måned for den som jobber natt ved månedsslutt.",
+    "hvor": "src/domain/rules/scheduledVsPaid.ts:50-60; src/domain/aggregate.ts:100-120; src/domain/rules/supplements.ts:91-146",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_carryin_chain.ts → 1 191,00 kr sannsynlig_feil for mars. For hånd: betalt etter startdato jan 8+8, feb 8+8, mar 8+8 = 16/16/16; kalendertimer jan 8+2 = 10, feb 6+8+2 = 16, mar 6+8+8 = 22. Hver time er betalt nøyaktig én gang. Feb: 16 − 16 = 0 i overskudd, så mars-underskuddet på 6 t kan ikke forklares → 6 × 198,50 = 1 191,00. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_carryin_chain_supp.ts → 1 191,00 + nattillegg 6 t × 50,00 = 300,00 = 1 491,00; natt betalt 8 t jan og 8 t feb = alle 16 natt-timer.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K6",
+    "dimensjon": "D1",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "doegnGroups legger til hele vakta i arbeidsdøgnet selv om deler av den ligger etter at døgnets 24 timer er ute. § 10-4 (1) sier «ni timer i løpet av 24 timer»; 24 arbeidstimer fordelt over 30 klokketimer kan ikke ligge i løpet av 24 timer under noen lesning. Onsdag 08–20 + torsdag 02–14 gir 15 t døgnovertid (riktig: 9 t), og to vanlige 12-timersdager med 10 t mellom (08–20, 06–18) gir også 15 t (riktig: 6 t etter appens egen døgndefinisjon), pluss et falskt § 10-6 (4)-flagg (bor_sjekkes). Ikke veto: noe overtid er reelt skyldig i begge tilfellene, så flagget har galt tall, ikke et krav som ikke finnes.",
+    "hvor": "src/domain/time.ts:308-322 (doegnGroups); src/domain/rules/overtime.ts:45-56",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_doegn.ts → ett døgn med 24 t, 15 t × 79,40 = 1 191,00 kr; kontroll med B delt kl. 08 → 18 t + 6 t, 9 t × 79,40 = 714,60. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_doegn10.ts → 1 191,00 kr og grense-uke bor_sjekkes; riktig: døgn ons 08–tor 08 = 12 + 2 = 14 t (5 t over), resten 10 t (1 t over) = 6 t × 79,40 = 476,40. Lovtekst: grep -n \"ni timer i løpet av 24 timer\" docs/lovtekst/arbeidsmiljoloven.txt → linje 1200.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K7",
+    "dimensjon": "D3",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "Linjer som bare har tillegget blir lest som en for lav sats. «Overtidstillegg 40 %» med 79,40 kr per time, som er overtid_40 etter prompts.ts:60, gir «Overtiden er betalt med for lav sats» på 198,50 kr per time. Repoets eget «alt er betalt»-scenario i tests/more-laws.test.ts:299-312 gir 397,00 kr sannsynlig_feil, men testen sjekker bare avspaseringsflagget. Helligdagstimer betalt med inkludert sats 397,00 kr per time (helligdag_arbeid, «ført som egne timer», prompts.ts:61) gir «Helligdagstillegg mangler» 1 588,00 kr, fordi tilleggsregelen bare leser kategorien helligdagstillegg.",
+    "hvor": "src/domain/rules/overtime.ts:265-300 (1b); src/domain/rules/supplements.ts:132; src/extraction/prompts.ts:56-66",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/pk_k2_k7_testscenario.ts (B) → overtime:sats 2 t × (277,90 − 79,40) = 397,00 kr sannsynlig_feil; ekte krav 0 (9 t ordinær, 2 t avspasert, tillegg 2 × 79,40 = 158,80 betalt). npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_overtime_variants.ts V2 og V3 → 3 t × 198,50 = 595,50 kr; V4 (277,90 per time) → 0. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_helligdag.ts → 8 t ordinær + 8 t × 397,00 = 3 176,00 betalt; kontrakten krever 8 × 198,50 × 100 % = 1 588,00 i tillegg, og det ligger i de 397,00 → appen krever 1 588,00 kr. Kontroll med kategorien helligdagstillegg: pk_controls.ts → 0,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K8",
+    "dimensjon": "D1",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "Minstelønnsregelen sammenligner minstesatsen med kontraktens timelønn, ikke med det lønnsslippene faktisk betaler. Allmenngjøringen gjelder lønna du får. Med en kontrakt på 198,50 kr, en minstesats på 215,00 kr og 220,00 kr betalt for hver time kommer et sannsynlig_feil på 1 320,00 kr. Det er vanlig: minstesatsene heves hvert år uten at noen skriver ny kontrakt.",
+    "hvor": "src/domain/rules/minimumWage.ts:48-52",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_minwage.ts → minimum_wage:under-minstelonn 80 t × (215,00 − 198,50) = 1 320,00 kr sannsynlig_feil; slippen betaler 80 t × 220,00 = 17 600,00, over minstesatsen (80 × 215,00 = 17 200,00). Kontroll med kontraktssats 220,00: pk_controls.ts → 0,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K9",
+    "dimensjon": "D3",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "parseKrInput leser «32.000» som 32,00 kr, og en månedslønn skrevet slik gjør alle kravene omtrent tusen ganger mindre (timelønn 0,20 kr). Andre steder blir null til 0 eller til den gamle verdien: tilleggssatsen settes til 0 (kontrakt/page.tsx:703-706), lønna på les-siden beholder den gamle verdien (les/page.tsx:297), og beløpet på slippen settes til 0 (lonnsslipper/page.tsx:192). «12,345» kuttes til 12,34. Overlapper B4, som har selve parse-feilen på kontraktsiden. Satt til moderat fordi den gale timelønna vises i forhåndsvisningen og i hver utregning, så feilen er synlig, og fordi B4 alt trekker for parse-delen.",
+    "hvor": "src/domain/money.ts:23-32; src/app/kontrakt/page.tsx:207 og :703-706; src/app/les/page.tsx:297; src/app/lonnsslipper/page.tsx:192",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_parse.ts → \"32.000\" = 3200 øre, \"32.000,00\" = null, \"198,50 kr\" = null, \"12,345\" = 1234. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_parse_effect.ts → \"32 000\": 3 938,40 + 1 575,36 = 5 513,76 kr; \"32.000\": timelønn 20 øre, 1,60 kr.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K10",
+    "dimensjon": "D3",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "hours_vs_stillingsprosent regner med uker før kontraktens startDate (og etter endDate). Den første lønnsslippen dekker som regel hele måneden, så alle som begynner midt i en måned får «Færre timer enn stillingsprosenten din» med beløp for uker før de var ansatt.",
+    "hvor": "src/domain/rules/hoursVsStillingsprosent.ts:41-42 og :118",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_before_start.ts → startDate 2026-03-16; uke 10 (02.–08.03) og uke 11 (09.–15.03) hver 18,75 t × 198,50 = 3 721,88 kr bor_sjekkes, underScheduled 7 443,76 kr, hoursShortVsContract 37,5. Uke 12–13 har 20 t ≥ 18,75, så hele beløpet kommer fra ukene før ansettelsen.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K11",
+    "dimensjon": "D3",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Klarer ikke uttrekket å lese perioden, setter toDomain.ts den stille til 2020-01-01–2020-01-31 (kontraktens startDate på samme måte, :64). Seks år med tomme uker blir 410 flagg og 1 194 723,48 kr i «timer du aldri fikk» (bor_sjekkes), og spennet er under elleveårsvakta. Moderat: datoene står i redigerbare felt på les-siden (les/page.tsx:361-375) før brukeren lagrer, men ingenting sier at de er gjettet.",
+    "hvor": "src/extraction/toDomain.ts:125-126 og :64",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_default_period.ts → periode 2020-01-01 – 2020-01-31, blockers [], dataRange 2020-01-01..2026-03-13, 410 flagg, 321 med beløp, underScheduledOre 1 194 723,48 kr, estimatedOwed 0,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K12",
+    "dimensjon": "D3",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Ukeovertid (det som bare kommer fram når hele uka legges sammen) går tapt i ISO-uker som krysser et skifte mellom lønnsperioder, fordi extraWeekly bare tar med uker som ligger helt inne i perioden. Med månedsslipper krysser omtrent én uke i måneden.",
+    "hvor": "src/domain/rules/overtime.ts:200-210",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_week_straddle.ts → uke 14 (30.03–05.04) med 5 × 10 t = 50 t: døgnovertid 5 t, ukeovertid 10 t → 10 t; fyllvakter 16.03 og 20.04 gir 1 t hver; riktig 12 t × 79,40 = 952,80. Appen: mars 3 t + april 4 t = 7 t = 555,80 kr. Kontroll med samme uke inne i april: 952,80.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K13",
+    "dimensjon": "D3",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Et overskudd som ikke har med kryssende vakter å gjøre (en etterbetaling for januar på februar-slippen) forklarer stille bort et ekte underskudd på 6 t i mars, uten noe flagg. Dette er en avveining innebygd i carryInHours, ikke en regnefeil: appen ser ikke forskjell. Men den sier heller ikke at den har brukt overskuddet.",
+    "hvor": "src/domain/aggregate.ts:100-120; src/domain/rules/scheduledVsPaid.ts:54-60",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_carryin_hide.ts → 0,00 kr. Feb: jobbet 8 + 2 = 10, betalt 10 + 6 = 16, overskudd 6; mars: jobbet 6 + 8 = 14, betalt 8, underskudd 6, kryssende 6 → forklart 6 → 0. Ekte krav etter kalenderdeling: 6 × 198,50 = 1 191,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K14",
+    "dimensjon": "D2",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Sorteringen av lønnsslipper bruker bare periodStart, så to slipper som starter samme dag gir resultat etter rekkefølgen de er lagret i: 794,00 mot 1 191,00 kr, og i k_order.ts samme sum men ulike flagg. Ikke veto 4: samme arbeidsområde kjørt to ganger gir samme svar (probe: likeKjoringer true), og avviket krever overlappende slipper, som allerede gir falske krav under K1. Rettes sammen med K1.",
+    "hvor": "src/domain/engine.ts:220-222",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_order2.ts → [feb, mar-maaned, mar-halv] 794,00; [feb, mar-halv, mar-maaned] 1 191,00. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_order.ts → A,B,C: mar-korr 2 679,75; A,C,B: mar-korr 1 488,75 + mar-hoved 1 191,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K15",
+    "dimensjon": "D3",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Tid regnes som veggklokke uten sommertid. En nattevakt 22–06 den natta sommertida starter er 7 faktiske timer, men appen regner 8; om høsten er den 9, og appen regner også da 8. Betaler arbeidsgiveren faktisk tid, kommer et sannsynlig_feil på 198,50 kr i mars, og i oktober går en ekte time tapt. Ikke veto: begge konvensjonene er i bruk (turnus betales ofte etter planlagte timer), og appen kan ikke vite hvilken som gjelder. Feilen er at den ikke sier fra.",
+    "hvor": "src/domain/time.ts:166-172",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_dst.ts → 8 + 7 = 15 t betalt → «1,0 t jobbet, men ikke betalt» 198,50 kr; 24.10 22–06 (9 faktiske t), 8 betalt → 0,00.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K16",
+    "dimensjon": "D3",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Importen hopper over overskriftsraden, så «1» under «Pause (timer)» blir 1 minutt. 20 vakter 08:00–16:30 med 1 t pause, alle betalt (150 t), gir 4 673,09 kr sannsynlig_feil. «24:00» som slutttid avvises. Moderat, ikke veto: forhåndsvisningen viser «1 min» før importen (vakter/page.tsx:231), og en rad med «0,5» i samme fil gir en synlig feil.",
+    "hvor": "src/domain/importShifts.ts:79-93 og :60-75",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_import_break_effect.ts → pause 1 min; 20 × (8,5 t − 1 min) = 169,67 t mot 150 betalt → 19,67 t × 198,50 = 3 904,50 + ukeovertid 9,68 t × 79,40 = 768,59 = 4 673,09 kr. npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_import_misc.ts → «0,5» og «24:00» avvist med melding.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K17",
+    "dimensjon": "D3",
+    "alvor": "kritisk",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "Får brukeren lønnsøkning midt i et ansettelsesforhold og retter timelønna i kontrakten, blir hver tidligere slipp som var riktig betalt merket sannsynlig_feil «Lavere timesats enn kontrakten», og beløpet går inn i totalsummen. Samme rotårsak som B13 (ett lønnsfelt uten virkningsdato), men en annen utløser: kontraktens startdato (2025-06-01) ligger før alle slippene. En retting av B13 som bare ser på startDate, retter derfor ikke denne. Forbeholdet i meldingen peker feil vei, som i B13.",
+    "hvor": "src/domain/rules/scheduledVsPaid.ts:155-190",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_rate_change.ts → jan–jun 40 t × 198,50 betalt; kontrakt 210,00 → 6 × 40 × 11,50 = 6 × 460,00 = 2 760,00 kr sannsynlig_feil; juli (210,00) 0.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K18",
+    "dimensjon": "D5",
+    "alvor": "liten",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Tilleggs-, timer- og overtidsregelen går over alle segmenter for hver lønnsslipp (O(slipper × segmenter)). Med ukelønn vokser tida kvadratisk: 208 → 416 uker gir 187 → 679 ms. Med månedsslipper, som er det vanlige i Norge, er det raskt; proben gir 112 ms for fem år, og D5 består.",
+    "hvor": "src/domain/rules/supplements.ts:91-110; src/domain/rules/scheduledVsPaid.ts:50-53; src/domain/rules/overtime.ts:200-208",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_perf.ts → 52/104/208/416 uker: 29/67/187/679 ms. npx tsx scripts/score-probe.ts → ytelse 260 uker 112 ms.",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K19",
+    "dimensjon": "D6",
+    "alvor": "liten",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "norwegianHolidays(2027): andre pinsedag faller 17. mai, og Map-oppføringen skriver over navnet, så «Grunnlovsdagen» vises som «Andre pinsedag». Dagen er fortsatt helligdag; bare teksten er gal.",
+    "hvor": "src/domain/holidays.ts:35-51",
+    "reproduksjon": "npx tsx --tsconfig tsconfig.json /tmp/claude-0/s/029719069173/scratchpad/kode/k_holidays.ts → 2027 05-17: Andre pinsedag, isHoliday true (2008: 05-01 blir Kristi himmelfartsdag).",
+    "fra": "kodeforsker"
+  },
+  {
+    "id": "K20",
+    "dimensjon": "D3",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Mutanter som overlever hele testsuiten, kjørt på nytt av portvakten: M10 (døgn- og ukeovertid summert i stedet for maks), M03 (taket for kryssende timer fjernet i explainedByPreviousPeriod) og N06 (helligdag_arbeid fjernet fra WORK_HOUR_CATEGORIES). Alle endrer beløp i scenarioer som finnes, og ingen test fanger dem. M16 (>24 t-vakta fjernet) overlever fordi vakta er død kode (se K4); det er ikke et hull i testene.",
+    "hvor": "src/domain/rules/overtime.ts:189; src/domain/aggregate.ts:119; src/domain/schemas.ts:235-241; tests/",
+    "reproduksjon": "/tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/mutate.sh /tmp/claude-0/s/029719069173/scratchpad/portvakt-kode/mutsel.txt (kopi av repoet, HEAD ab78905) → M03, M10, M16 og N06: Tests 315 passed (315) for hver. Uendret kopi: 315 passed.",
+    "fra": "kodeforsker"
+  }
+]

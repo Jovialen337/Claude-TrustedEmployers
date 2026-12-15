@@ -1,0 +1,179 @@
+/**
+ * Rule: minimum wage in an industry with a generally applied tariff agreement
+ * (allmenngjøringsloven).
+ *
+ * Norway has no general statutory minimum wage, but in nine industries — among them
+ * construction, cleaning, and accommodation, catering and serving — a nationwide agreement is
+ * "allmenngjort" and its rates apply to everyone in that industry. The rates change, and this
+ * app ships none: the user enters the rate that applies to them, and until then the rule only
+ * says where to find it.
+ */
+import { lineHours } from '../aggregate';
+import { formatHours, formatKr, hoursTimesRate } from '../money';
+import type { Evidence, Flag } from '../schemas';
+import {
+  BASE_RATE_CATEGORIES,
+  buildFlag,
+  contractRateApplies,
+  contractRef,
+  ev,
+  numberParam,
+  paidRateOre,
+  refsFromSummary,
+} from './helpers';
+import type { RuleContext, RuleFn } from './types';
+
+/** The industries where a generally applied agreement sets a minimum wage. */
+export const ALLMENNGJORTE_INDUSTRIES = [
+  'bygg',
+  'renhold',
+  'overnatting',
+  'servering',
+  'catering',
+  'jordbruk',
+  'gartneri',
+  'fiskeindustri',
+  'elektro',
+  'godstransport',
+  'persontransport',
+  'turbil',
+  'skipsverft',
+] as const;
+
+function industryLooksAllmenngjort(industry: string | null): boolean {
+  if (industry === null) return false;
+  const text = industry.toLowerCase();
+  return ALLMENNGJORTE_INDUSTRIES.some((word) => text.includes(word));
+}
+
+export const minimumWage: RuleFn = (context: RuleContext): Flag[] => {
+  const range = context.dataRange;
+  if (!range) return [];
+
+  const contract = context.contract;
+  const minimum = contract.allmenngjortMinimumHourlyOre;
+  const tolerance = numberParam(context.rule, 'tolerance_ore', 50);
+
+  /* -------------------------- brukeren har lagt inn en minstelønnssats */
+  /*
+   * Measured against what each payslip actually paid, not against the contract. An employer
+   * who pays 220 kr on a 198,50 kr contract meets a 215 kr minimum; comparing the contract
+   * claimed 1 320 kr that was never owed. And where the contract's own rate is above the paid
+   * rate, the rate flag already claims up to the contract's rate — this rule claims only what
+   * is left below the minimum after that, so no krone is claimed twice.
+   */
+  if (minimum !== null && minimum > 0) {
+    const flags: Flag[] = [];
+
+    if (minimum - context.hourlyRateOre > tolerance) {
+      flags.push(
+        buildFlag(context, {
+          key: 'kontrakt-under-minstelonn',
+          severity: 'bor_sjekkes',
+          title: 'Kontrakten gir lavere timelønn enn minstelønna i bransjen',
+          periodLabel: 'Hele perioden',
+          periodStart: range.start,
+          periodEnd: range.end,
+          message:
+            `Kontrakten din gir ${formatKr(context.hourlyRateOre)} i timen, og du har lagt inn ` +
+            `${formatKr(minimum)} som minstelønn. En avtale om lavere lønn enn den allmenngjorte ` +
+            `minstelønna gjelder ikke. Om du faktisk har fått for lite, ser vi på lønnsslippene — se ` +
+            `egne punkter for hver periode.`,
+          evidence: [
+            ev('Minstelønn du har lagt inn', formatKr(minimum)),
+            ev('Timelønn i kontrakten', formatKr(context.hourlyRateOre)),
+            ev('Bransje', contract.industry ?? 'Ikke oppgitt'),
+          ],
+          amountOre: null,
+          documentRefs: contractRef(context),
+        }),
+      );
+    }
+
+    for (const summary of context.summaries) {
+      // Up to which rate the rate flag already claims for this period.
+      const claimedUpTo = contractRateApplies(context, summary) ? context.hourlyRateOre : 0;
+      const rows: Evidence[] = [];
+      const workings: string[] = [];
+      let amountOre = 0;
+      let hours = 0;
+      for (const line of summary.payslip.lines) {
+        if (!BASE_RATE_CATEGORIES.includes(line.category)) continue;
+        const paid = paidRateOre(line);
+        const lineHoursPaid = lineHours(line);
+        if (paid === null || lineHoursPaid === null || lineHoursPaid <= 0) continue;
+        const floor = Math.max(paid, claimedUpTo);
+        const perHour = minimum - floor;
+        if (perHour <= tolerance) continue;
+        const lineAmount = hoursTimesRate(lineHoursPaid, perHour);
+        amountOre += lineAmount;
+        hours += lineHoursPaid;
+        rows.push(ev(line.label, `${formatHours(lineHoursPaid)} betalt med ${formatKr(paid)}`));
+        workings.push(`${formatHours(lineHoursPaid)} × (${formatKr(minimum)} − ${formatKr(floor)})`);
+      }
+      if (amountOre <= 0) continue;
+
+      flags.push(
+        buildFlag(context, {
+          key: `under-minstelonn:${summary.payslip.id}`,
+          severity: 'sannsynlig_feil',
+          title: 'Betalt under minstelønna i bransjen',
+          periodLabel: summary.label,
+          periodStart: summary.payslip.periodStart,
+          periodEnd: summary.payslip.periodEnd,
+          message:
+            `I bransjer med allmenngjort tariffavtale gjelder en lovbestemt minstelønn for alle, uansett om ` +
+            `arbeidsgiver er bundet av tariffavtalen. Du har lagt inn ${formatKr(minimum)} som minstelønn, ` +
+            `og lønnsslippen betaler ${formatHours(hours)} under den. ` +
+            (claimedUpTo > 0 && claimedUpTo < minimum
+              ? `Differansen opp til kontraktens ${formatKr(claimedUpTo)} står i punktet om timesats; her er ` +
+                `bare resten opp til minstelønna regnet med. `
+              : '') +
+            `Sjekk gjeldende sats på arbeidstilsynet.no — satsene endres jevnlig, og det finnes egne ` +
+            `satser for alder, fagbrev og erfaring.`,
+          evidence: [
+            ev('Minstelønn du har lagt inn', formatKr(minimum)),
+            ev('Timelønn i kontrakten', formatKr(context.hourlyRateOre)),
+            ...rows,
+            ev('Bransje', contract.industry ?? 'Ikke oppgitt'),
+          ],
+          calculation: {
+            expression: `${workings.join(' + ')} = ${formatKr(amountOre)}`,
+            resultOre: amountOre,
+          },
+          amountOre,
+          documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
+        }),
+      );
+    }
+    return flags;
+  }
+
+  /* ------------- ingen sats lagt inn: si hvor den finnes, ikke gjett den */
+  if (!industryLooksAllmenngjort(contract.industry)) return [];
+
+  return [
+    buildFlag(context, {
+      key: 'minstelonn-ikke-lagt-inn',
+      severity: 'til_info',
+      title: 'Bransjen din kan ha lovbestemt minstelønn',
+      periodLabel: 'Hele perioden',
+      periodStart: range.start,
+      periodEnd: range.end,
+      message:
+        `Du har oppgitt bransjen «${contract.industry}». I ni bransjer — blant annet bygg, renhold, ` +
+        `overnatting, servering og catering, jordbruk og gartneri, fiskeindustri, elektro og transport — ` +
+        `er tariffavtalen allmenngjort, og da gjelder en lovbestemt minstelønn for alle som jobber der. ` +
+        `Vi har ikke lagt inn noen satser, fordi de endres jevnlig og avhenger av alder, fagbrev og ` +
+        `erfaring. Finn satsen som gjelder deg på arbeidstilsynet.no, legg den inn under Kontrakt, og så ` +
+        `sammenligner vi.`,
+      evidence: [
+        ev('Bransje', contract.industry ?? 'Ikke oppgitt'),
+        ev('Timelønn i kontrakten', formatKr(context.hourlyRateOre)),
+        ev('Minstelønn lagt inn', 'Nei'),
+      ],
+      amountOre: null,
+      documentRefs: contractRef(context),
+    }),
+  ];
+};
