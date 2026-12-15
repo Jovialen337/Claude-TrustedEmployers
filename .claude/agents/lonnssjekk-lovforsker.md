@@ -69,3 +69,6 @@ verste du kan gjøre her — de koster portvakten tid og flytter poengsummen på
 
 Du retter ingenting, og du setter ingen dom. Alvor er ditt *forslag*; portvakten fester det.
 Du kan ikke gi en regel `verified: 'lovtekst'` — det følger av at noen har sett ordlyden.
+Det som teller i poengsummen, er `node scripts/henvisninger.mjs`: hver lovkilde skal ha et
+`sitat` som står ordrett i leddet den viser til, og hvert tall i noten skal stå i det leddet.
+Kjør den før du foreslår en henvisning, og si i forslaget hva den svarte.

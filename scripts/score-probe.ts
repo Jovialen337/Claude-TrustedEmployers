@@ -74,6 +74,46 @@ function syntheticWorkspace(weeks: number): Workspace {
 const demo = runCheck(demoWorkspace(FIXED_NOW), { now: FIXED_NOW });
 const again = runCheck(demoWorkspace(FIXED_NOW), { now: FIXED_NOW });
 
+/*
+ * Rekkefølgen brukeren la inn slipper og vakter i, er ikke opplysninger om lønna. To kjøringer
+ * i samme rekkefølge viser bare at koden ikke trekker tilfeldige tall; omstokkingen viser at
+ * svaret ikke avhenger av hva som ble lagt inn først. Fast frø, så et avvik kan gjenskapes.
+ */
+function seeded(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function shuffled<T>(items: readonly T[], random: () => number): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j] as T, copy[i] as T];
+  }
+  return copy;
+}
+const PERMUTATIONS = 20;
+const permutert: number[] = [];
+{
+  const random = seeded(20260921);
+  const base = demoWorkspace(FIXED_NOW);
+  for (let round = 1; round <= PERMUTATIONS; round += 1) {
+    const workspace: Workspace = {
+      ...base,
+      shifts: shuffled(base.shifts, random),
+      // Linjene på en slipp står i den rekkefølgen slippen har dem, og det er bevisets
+      // rekkefølge; det er slippene og vaktene brukeren kan legge inn i hvilken som helst orden.
+      payslips: shuffled(base.payslips, random),
+    };
+    if (hash(runCheck(workspace, { now: FIXED_NOW })) !== hash(demo)) permutert.push(round);
+  }
+}
+
 const demoFlags = demo.flags.map((flag) => ({
   ruleId: flag.ruleId,
   id: flag.id,
@@ -145,6 +185,9 @@ process.stdout.write(
       determinisme: {
         likeKjoringer: hash(demo) === hash(again),
         hash: hash(demo),
+        permutasjoner: PERMUTATIONS,
+        /** Omstokkingene (1-basert, frø 20260921) som ga et annet svar enn demoen. */
+        ulikeVedOmstokking: permutert,
       },
       demo: {
         flaggTotalt: demo.flags.length,

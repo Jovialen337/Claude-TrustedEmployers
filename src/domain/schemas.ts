@@ -229,7 +229,7 @@ export const PAYSLIP_CATEGORIES = [
   'helligdagstillegg',
   'fastlonn',
   'feriepenger',
-  /** Trekk i lønn. Lovlig bare i tilfellene i AML § 14-15 andre ledd. */
+  /** Trekk i lønn. Lovlig bare i tilfellene i AML § 14-15 tredje ledd. */
   'trekk',
   /** Overtidstimer tatt ut som fri. Tillegget skal fortsatt betales i penger. */
   'avspasering',
@@ -333,6 +333,11 @@ export const SEVERITY_ORDER: Record<Severity, number> = {
 export const RuleSource = z.object({
   law: z.string(),
   paragraph: z.string(),
+  /**
+   * Words copied verbatim from the ledd `paragraph` points at. `scripts/henvisninger.mjs`
+   * looks for them in that ledd of `docs/lovtekst/`, so a citation one ledd off is caught.
+   */
+  sitat: z.string().optional(),
   url: z.string().nullable().default(null),
   note: z.string().nullable().default(null),
 });

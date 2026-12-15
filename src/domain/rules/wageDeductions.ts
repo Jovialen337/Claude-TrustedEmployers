@@ -1,5 +1,5 @@
 /**
- * Rule: deductions from pay (AML § 14-15 andre ledd).
+ * Rule: deductions from pay (AML § 14-15 tredje ledd).
  *
  * An employer may not deduct from wages or feriepenger except in the cases the law lists —
  * tax and the like, union dues, a pension contribution, or an amount fixed in advance by a

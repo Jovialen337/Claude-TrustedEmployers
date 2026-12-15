@@ -35,7 +35,9 @@ videre.
 - **IKKE GODKJENT**: sum < 75, eller ett veto, eller en av de harde feilene under.
 
 **Harde feil** (gir IKKE GODKJENT uansett sum): tester som feiler, typecheck som feiler, to
-like kjøringer som gir ulikt svar, personopplysninger utenfor den godkjente listen, en
+like kjøringer som gir ulikt svar — også når slippene og vaktene legges inn i en annen
+rekkefølge (sonden stokker dem om 20 ganger med fast frø) — personopplysninger utenfor den
+godkjente listen, en
 API-nøkkel i repoet, et oppdiktet nummer som slipper gjennom maskeringen i sonden
 (`scripts/score-probe.ts`, «maskering»).
 
@@ -46,6 +48,12 @@ som er reprodusert:
 2. personopplysninger som forlater maskinen umaskert
 3. en regel som viser til lovtekst som ikke sier det regelen sier
 4. et resultat som ikke er det samme to ganger på samme data
+
+**Grensa for veto 3.** Veto 3 gjelder når det som når brukeren ikke står i lovteksten eller
+strider mot den — et løfte leddet utelukker med egne ord. Riktig tall og riktig regel med feil
+ledd i samme paragraf, slik at den som følger henvisningen finner teksten ett ledd unna, er
+`alvorlig` (gal lovhenvisning i et funn brukeren ser), ikke veto. Slik ble L4 og L9 vurdert mot
+L2 i runde 1.
 
 ## Dimensjonene
 
@@ -61,9 +69,33 @@ som er reprodusert:
 `npm run score` regner ut delpoengene. Formlene står i `scripts/score.mjs`, ved den
 dimensjonen de hører til — der de kan leses sammen med det de måler.
 
-**Fradrag.** Et bekreftet funn trekker fra i sin egen dimensjon: `kritisk` −25, `alvorlig`
-−12, `moderat` −5, `liten` −2. Det er portvakten som fester alvoret, og bare på funn som er
-reprodusert.
+**Fradrag.** Et funn trekker fra i sin egen dimensjon: `kritisk` −25, `alvorlig` −12,
+`moderat` −5, `liten` −2. Det er portvakten som fester alvoret, og statusen avgjør hva som
+trekkes:
+
+| Status | Betyr | Trekk |
+| --- | --- | --- |
+| `bekreftet` | Reprodusert, og påstanden holder. | Fullt. Kan bære veto. |
+| `sannsynlig` | Portvakten ser mekanismen, men fikk den ikke til å ryke. | Ett trinn lavere (`kritisk` → `alvorlig` → `moderat` → `liten` → ingenting). Aldri veto. |
+| `avvist` | Holdt ikke. Grunnen står i fila. | Ingenting. |
+| `lukket` | Var åpent i forrige runde og er rettet. Krever `commit`, `test` og `reproduksjon`. | Ingenting. |
+
+Et funn uten status leses som `bekreftet`. Grensa for GODKJENT («ingen åpne funn av alvor
+`kritisk` eller `alvorlig`») gjelder alvoret etter dette trinnet.
+
+**Samme rotårsak trekker én gang.** Funn som er samme feil sett fra to kanter, får samme
+`rotårsak` (en kort nøkkel, for eksempel `"lønnsdato"`). De trekker én gang, for det
+alvorligste av dem, i dets dimensjon. B13 og K17 i runde 1 trakk 25 hver for samme feil.
+
+**Lukket er en post, ikke et fravær.** Hvert åpent funn fra forrige runde skal stå i den nye
+funnfila — som åpent, `avvist` (vurdert på nytt) eller `lukket`. Mangler ett, stopper
+`npm run score`. Et funn portvakten glemte å melde, skal ikke telle som framgang.
+
+**Lovhenvisningene måles mot leddet.** 40 av D1s poeng er andelen lovhenvisninger som består
+`node scripts/henvisninger.mjs`: hver lovkilde i regelfila har et `sitat` som står ordrett i det
+leddet (eller nummeret) den viser til, hvert tall i noten står i det leddet, og hver yttergrense
+i `src/domain/thresholds.ts` står i leddet den oppgir. Feltet `verified` i regelfila er regelens
+egen påstand og teller ikke.
 
 ## Hvorfor en full mekanisk poengsum ikke er en god nok dom
 
@@ -110,13 +142,15 @@ seg selv på ubekreftede funn er verre enn ingen vurdering.
 
 1. De tre forskerne kjører parallelt, uten å se hverandres funn, og leverer forslag.
 2. Portvakten reproduserer hvert forslag og skriver `.score/funn-<runde>.json`.
-3. `npm run score -- --runde <n> --funn .score/funn-<n>.json`.
+3. `npm run score -- --runde <n> --funn .score/funn-<n>.json`. Skriptet nekter å kjøre med
+   ulagrede endringer i `scripts/`, `src/` eller `rules/`, og skriver ikke over en runde som
+   finnes uten `--overskriv`. Rundefila får commit og en hash av skriptene som målte.
 4. Evaluatoren leser begge filene og setter dommen.
 5. Det som er akseptert, rettes — med test, og med kildehenvisning når det er juss.
 6. Ny runde, fra punkt 1.
 
 **Når det stopper.** En runde er framgang hvis summen stiger med minst 2,0, eller hvis minst
-ett åpent `alvorlig`/`kritisk` funn lukkes. To runder på rad uten framgang betyr konvergert:
+ett åpent `alvorlig`/`kritisk` funn står som `lukket`. To runder på rad uten framgang betyr konvergert:
 da er det som er lett å finne, funnet, og neste forbedring krever noe annet enn en runde til
 — ekte data, en bruker å se over skulderen på, en jurist. Å kjøre videre da er churn, og
 churn på juridisk kode er en risiko i seg selv.

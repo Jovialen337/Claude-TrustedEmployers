@@ -78,6 +78,25 @@ Format: `YYYY-MM-DD — topic — decision (why)`
 - **2026-09-21 — Rest-period severity is graded, not fixed.** Less than the 8 t that even
   an agreement cannot go below is reported as `Sannsynlig feil`; between 8 t and 11 t is
   `Bør sjekkes`, since a tariff-based agreement may legitimately allow it.
+- **2026-12-15 — Citations are checked against the ledd, not the paragraph, and that check is
+  what the score counts.** Every statute source in `rules/no_default.json` now carries a
+  `sitat`: words copied verbatim from the ledd (or ferieloven's «nr.») it cites.
+  `scripts/henvisninger.mjs` finds that ledd in `docs/lovtekst/`, and requires the quote to be
+  in it and every number in the source's note to be stated there («ni» and «9» count as the
+  same). The outer limits in `thresholds.ts` are checked the same way. It found what the
+  paragraph-level check could not: 25 h/7 days was cited to § 10-6 femte ledd (it is in sjette)
+  and 300 h/52 weeks to sjette (it is in femte); the night-work average was cited to § 10-11
+  fjerde ledd (it is in sjette); ferieloven was cited by «ledd», which it does not have. A ledd
+  word the script does not know is an error, not «the whole paragraph». The `verified` field
+  stays as the rule's own claim, but no longer earns points (M3, M4).
+- **2026-12-15 — Scoring: closure is an entry, «sannsynlig» deducts one step lower, and one
+  root cause deducts once.** `npm run score` stops if an open finding from the last round is
+  missing from the new findings file, refuses a round with uncommitted changes in `scripts/`,
+  `src/` or `rules/`, won't overwrite a round without `--overskriv`, and records a hash of the
+  scripts that measured. The probe shuffles payslips and shifts 20 times with a fixed seed;
+  that found the timeline listing payslips in upload order, now fixed by sorting them by date.
+  Lines within a payslip are not shuffled — their order is the document's (M1, M2, M5–M7).
+
 
 ## Aggregation
 

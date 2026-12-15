@@ -15,7 +15,8 @@
     "build:offline": "node scripts/build-offline.mjs",
     "smoke:offline": "node scripts/smoke-offline.mjs",
     "hent-lovtekst": "node scripts/hent-lovtekst.mjs",
-    "score": "node scripts/score.mjs"
+    "score": "node scripts/score.mjs",
+    "henvisninger": "node scripts/henvisninger.mjs"
   },
   "engines": {
     "node": ">=20"

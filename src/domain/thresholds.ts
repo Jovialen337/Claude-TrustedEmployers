@@ -129,7 +129,7 @@ export function maxOvertimePer7Days(contract: Contract, rule: Rule): Threshold {
     numberParam(rule, 'max_overtime_hours_per_7_days', 10),
     'arbeidsmiljøloven § 10-6',
     'free',
-    { value: 25, law: 'arbeidsmiljøloven § 10-6 femte ledd' },
+    { value: 25, law: 'arbeidsmiljøloven § 10-6 sjette ledd' },
   );
 }
 
@@ -149,7 +149,7 @@ export function maxOvertimePer52Weeks(contract: Contract, rule: Rule): Threshold
     numberParam(rule, 'max_overtime_hours_per_52_weeks', 200),
     'arbeidsmiljøloven § 10-6',
     'free',
-    { value: 300, law: 'arbeidsmiljøloven § 10-6 sjette ledd' },
+    { value: 300, law: 'arbeidsmiljøloven § 10-6 femte ledd' },
   );
 }
 

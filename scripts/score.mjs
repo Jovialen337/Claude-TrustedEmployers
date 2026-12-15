@@ -2,7 +2,7 @@
  * Poengsummen for Lønnssjekk — målingene, ikke dommen.
  *
  *   npm run score                            # ny runde, nummeret settes automatisk
- *   npm run score -- --runde 3               # overskriv en bestemt runde
+ *   npm run score -- --runde 3 --overskriv   # skriv en bestemt runde på nytt
  *   npm run score -- --funn .score/funn-3.json
  *   npm run score -- --rask                  # hopp over tester og typecheck (feilsøking)
  *
@@ -14,9 +14,14 @@
  *
  * `--funn` tar inn bekreftede funn fra portvaktagenten og trekker fra for dem:
  *
- *   [{ "id": "F3", "dimensjon": "D1", "alvor": "alvorlig", "veto": false, "hva": "…" }]
+ *   [{ "id": "F3", "dimensjon": "D1", "alvor": "alvorlig", "status": "bekreftet", "veto": false,
+ *      "rotårsak": "reskontro", "hva": "…" }]
  *
- * Alvor: kritisk −25, alvorlig −12, moderat −5, liten −2, innenfor dimensjonen. `veto: true`
+ * Alvor: kritisk −25, alvorlig −12, moderat −5, liten −2, innenfor dimensjonen. `sannsynlig`
+ * trekker ett trinn lavere, `avvist` og `lukket` trekker ingenting, og funn med samme
+ * `rotårsak` trekker én gang, for det alvorligste av dem. Et funn fra forrige runde som ikke
+ * står i den nye fila, stopper kjøringen: lukking er en egen post med commit, test og
+ * reproduksjon, ikke at et funn mangler. Se `docs/SCORING.md`. `veto: true`
  * tvinger Ikke godkjent uansett poengsum, og er forbeholdt det verktøyet aldri skal gjøre:
  * et falskt krav på høyeste alvorsgrad, personopplysninger på vei ut av maskinen, en regel
  * som viser til lovtekst som ikke finnes, eller et resultat som ikke er det samme to ganger.
@@ -26,9 +31,11 @@
  * som får den — er nettopp det agentene er satt til å finne.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkCitations, checkThresholds } from './henvisninger.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scoreDir = path.join(root, '.score');
@@ -38,6 +45,26 @@ const flag = (name) => {
   return at === -1 ? null : (args[at + 1] ?? null);
 };
 const quick = args.includes('--rask');
+
+/*
+ * Målingen skal kunne ettergås: rundefila skriver commit og en hash av skriptene som regnet
+ * den ut. Runde 1 oppga en commit som ikke var den skriptet ble kjørt fra — skriptet ble endret
+ * fire sekunder senere. Derfor nektes en runde med ulagrede endringer i det som måles eller
+ * måler, og en runde som allerede er skrevet, blir ikke skrevet over uten at noen ber om det.
+ */
+function stop(message) {
+  console.error(`\n  ${message}\n`);
+  process.exit(1);
+}
+if (!quick) {
+  const dirty = execFileSync('git', ['status', '--porcelain', '--', 'scripts', 'src', 'rules'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).trim();
+  if (dirty !== '') {
+    stop(`Ulagrede endringer i scripts/, src/ eller rules/ — commit først, så rundefila peker på koden som ble målt:\n${dirty}`);
+  }
+}
 
 /* ------------------------------------------------------------------ verktøy */
 
@@ -71,6 +98,80 @@ function readIfExists(file) {
 
 const share = (part, whole) => (whole === 0 ? 1 : part / whole);
 const points = (value, max) => Math.round(value * max * 10) / 10;
+
+/* -------------------------------------------------------------------- funnene */
+
+const findingsFile = flag('--funn');
+const findings = findingsFile
+  ? JSON.parse(readFileSync(path.resolve(root, findingsFile), 'utf8'))
+  : [];
+const ALVOR = { kritisk: 25, alvorlig: 12, moderat: 5, liten: 2 };
+const STATUSES = ['bekreftet', 'sannsynlig', 'avvist', 'lukket'];
+
+/** Forrige rundefil, så lukkinger kan kontrolleres mot det som faktisk var åpent. */
+mkdirSync(scoreDir, { recursive: true });
+const previous = readdirSync(scoreDir)
+  .filter((file) => /^runde-\d+\.json$/.test(file))
+  .map((file) => Number(/\d+/.exec(file)[0]))
+  .sort((a, b) => a - b);
+const roundNumber = Number(flag('--runde') ?? (previous.at(-1) ?? 0) + 1);
+if (!quick && previous.includes(roundNumber) && !args.includes('--overskriv')) {
+  stop(`.score/runde-${roundNumber}.json finnes. Grunnlinjen i runde 1 ble skrevet over slik; bruk --overskriv hvis det er meningen.`);
+}
+const before =
+  previous
+    .filter((number) => number < roundNumber)
+    .map((number) => JSON.parse(readFileSync(path.join(scoreDir, `runde-${number}.json`), 'utf8')))
+    .at(-1) ?? null;
+
+/*
+ * Hvert funn har en status. `bekreftet` trekker fullt. `sannsynlig` — portvakten ser mekanismen,
+ * men fikk den ikke til å ryke — trekker ett trinn lavere og kan aldri gi veto. `avvist` og
+ * `lukket` trekker ingenting. Et funn uten status leses som bekreftet.
+ */
+const STEP_DOWN = { kritisk: 'alvorlig', alvorlig: 'moderat', moderat: 'liten', liten: null };
+const statusOf = (finding) => finding.status ?? 'bekreftet';
+const problems = [];
+for (const finding of findings) {
+  if (!STATUSES.includes(statusOf(finding))) problems.push(`${finding.id}: ukjent status «${finding.status}»`);
+  if (statusOf(finding) === 'lukket' && !(finding.commit && finding.test && finding.reproduksjon)) {
+    problems.push(`${finding.id}: «lukket» krever commit, test og reproduksjon`);
+  }
+}
+const isOpen = (finding) => ['bekreftet', 'sannsynlig'].includes(statusOf(finding));
+for (const finding of findings) {
+  finding.virkeligAlvor = isOpen(finding)
+    ? statusOf(finding) === 'sannsynlig'
+      ? STEP_DOWN[finding.alvor] ?? null
+      : finding.alvor
+    : null;
+}
+
+/*
+ * Lukket betyr en post med status `lukket`, ikke at et funn mangler. Et åpent funn fra forrige
+ * runde som ikke står i den nye fila — åpent, lukket eller avvist — er glemt, og glemte funn
+ * talte i runde 1 som framgang. Det stopper kjøringen.
+ */
+const previouslyOpen = (before?.funn ?? []).filter(isOpen);
+const missing = previouslyOpen.filter((old) => !findings.some((now) => now.id === old.id)).map((old) => old.id);
+if (!quick && missing.length > 0) {
+  problems.push(`funn fra runde ${before.runde} mangler i den nye fila: ${missing.join(', ')}`);
+}
+if (!quick && problems.length > 0) stop(`Funnfila holder ikke:\n    ${problems.join('\n    ')}`);
+
+/*
+ * Funn med samme rotårsak trekker én gang, for det alvorligste av dem, i dets dimensjon.
+ * B13 og K17 i runde 1 var samme feil sett fra to kanter, og trakk 25 hver.
+ */
+const deducting = new Map();
+for (const finding of findings.filter((f) => f.virkeligAlvor)) {
+  const key = finding.rotårsak ?? `id:${finding.id}`;
+  const held = deducting.get(key);
+  if (!held || ALVOR[finding.virkeligAlvor] > ALVOR[held.virkeligAlvor]) deducting.set(key, finding);
+}
+for (const finding of findings) {
+  finding.trekk = [...deducting.values()].includes(finding) ? ALVOR[finding.virkeligAlvor] : 0;
+}
 
 /* -------------------------------------------------------------------- fakta */
 
@@ -107,6 +208,18 @@ facts.regler = {
   }).length,
   medForklaring: rules.filter((rule) => (rule.explanation ?? '').length >= 120).length,
   utenTest: rules.filter((rule) => !testSource.includes(`'${rule.id}'`)).map((rule) => rule.id),
+};
+
+/*
+ * 1b. Henvisningene, kontrollert mot leddet de viser til — ikke feltet `verified`, som regelen
+ * setter på seg selv. Hver lovkilde skal ha et sitat som står i det leddet, og hvert tall i
+ * noten skal stå der; hver yttergrense i thresholds.ts skal stå i leddet den oppgir.
+ */
+const citationResults = [...checkCitations(rules), ...checkThresholds()];
+facts.henvisninger = {
+  antall: citationResults.length,
+  bestatt: citationResults.filter((result) => result.ok).length,
+  avvik: citationResults.filter((result) => !result.ok).map((result) => `${result.where}: ${result.why}`),
 };
 
 /* 2. Lovtekstkorpuset — bare den lokale kontrollen, så målingen ikke avhenger av nettet */
@@ -265,12 +378,6 @@ facts.probe = probe.ok ? JSON.parse(probe.stdout) : { feil: probe.stderr.slice(0
 
 /* --------------------------------------------------------------- poengsummen */
 
-const findingsFile = flag('--funn');
-const findings = findingsFile
-  ? JSON.parse(readFileSync(path.resolve(root, findingsFile), 'utf8'))
-  : [];
-const ALVOR = { kritisk: 25, alvorlig: 12, moderat: 5, liten: 2 };
-
 const p = facts.probe;
 const ytelse = p.ytelse ?? [];
 const smallest = ytelse[0];
@@ -285,7 +392,11 @@ const dimensions = [
     navn: 'Juridisk treffsikkerhet',
     vekt: 0.3,
     deler: [
-      ['Regler kontrollert mot lovteksten', points(share(facts.regler.verifisert, facts.regler.antall), 40), 40],
+      [
+        'Lovhenvisninger bundet til leddet (sitat og tall)',
+        points(share(facts.henvisninger.bestatt, facts.henvisninger.antall), 40),
+        40,
+      ],
       ['Hver regel har lov, paragraf og lenke', points(share(facts.regler.medFullKilde, facts.regler.antall), 20), 20],
       ['Lovtekstkorpuset stemmer med reglene', facts.lovtekst.avvik === 0 && facts.lovtekst.ok ? 20 : 0, 20],
       [
@@ -300,7 +411,11 @@ const dimensions = [
     navn: 'Determinisme og bevis',
     vekt: 0.2,
     deler: [
-      ['Samme data gir samme svar', p.determinisme?.likeKjoringer ? 40 : 0, 40],
+      [
+        'Samme data gir samme svar, i hvilken som helst rekkefølge',
+        p.determinisme?.likeKjoringer && (p.determinisme?.ulikeVedOmstokking ?? ['?']).length === 0 ? 40 : 0,
+        40,
+      ],
       ['Ingen funn uten bevis', (p.demo?.utenBevis ?? ['?']).length === 0 ? 20 : 0, 20],
       ['Ingen funn uten lovhenvisning', (p.demo?.utenKilde ?? ['?']).length === 0 ? 20 : 0, 20],
       ['Reglene er rene funksjoner', facts.renhet.brudd.length === 0 ? 20 : 0, 20],
@@ -360,7 +475,7 @@ for (const dimension of dimensions) {
   const raw = dimension.deler.reduce((sum, [, got]) => sum + got, 0);
   const deductions = findings
     .filter((finding) => finding.dimensjon === dimension.id)
-    .reduce((sum, finding) => sum + (ALVOR[finding.alvor] ?? 0), 0);
+    .reduce((sum, finding) => sum + finding.trekk, 0);
   dimension.rå = Math.round(raw * 10) / 10;
   dimension.fradrag = deductions;
   dimension.poeng = Math.max(0, Math.round((raw - deductions) * 10) / 10);
@@ -368,11 +483,12 @@ for (const dimension of dimensions) {
 
 const total = Math.round(dimensions.reduce((sum, d) => sum + d.poeng * d.vekt, 0) * 10) / 10;
 const lowest = Math.min(...dimensions.map((d) => d.poeng));
-const vetoes = findings.filter((finding) => finding.veto === true);
+const vetoes = findings.filter((finding) => finding.veto === true && statusOf(finding) === 'bekreftet');
 const hardFail =
   facts.tester.ok === false ||
   facts.typecheck.ok === false ||
   p.determinisme?.likeKjoringer === false ||
+  (p.determinisme?.ulikeVedOmstokking?.length ?? 0) > 0 ||
   facts.personvern.utenforListen.length > 0 ||
   facts.personvern.nokkelIRepoet.length > 0 ||
   // Et nummer maskeringen slipper gjennom er en lekkasje, ikke et poengtap.
@@ -381,13 +497,11 @@ const hardFail =
 const verdict =
   vetoes.length > 0 || hardFail || total < 75
     ? 'IKKE GODKJENT'
-    : total >= 90 && lowest >= 80 && !findings.some((f) => ['kritisk', 'alvorlig'].includes(f.alvor))
+    : total >= 90 && lowest >= 80 && !findings.some((f) => ['kritisk', 'alvorlig'].includes(f.virkeligAlvor))
       ? 'GODKJENT'
       : 'NESTEN — TENK OM';
 
 /* ------------------------------------------------------------------ lagring */
-
-mkdirSync(scoreDir, { recursive: true });
 
 /*
  * `--rask` hopper over tester og typecheck, så D3 faller til 0 og summen blir meningsløs som
@@ -395,29 +509,17 @@ mkdirSync(scoreDir, { recursive: true });
  * «runde 2: 80 poeng, ingen målbar framgang». Den slags er verre enn ingen historikk: den ser
  * ut som en måling. Rask-kjøringer går til én fil som overskrives, utenfor rundetellingen.
  */
-const previous = readdirSync(scoreDir)
-  .filter((file) => /^runde-\d+\.json$/.test(file))
-  .map((file) => Number(/\d+/.exec(file)[0]))
-  .sort((a, b) => a - b);
-const roundNumber = Number(flag('--runde') ?? (previous.at(-1) ?? 0) + 1);
-const before =
-  previous
-    .filter((number) => number < roundNumber)
-    .map((number) => JSON.parse(readFileSync(path.join(scoreDir, `runde-${number}.json`), 'utf8')))
-    .at(-1) ?? null;
-
 const improvement = before === null ? null : Math.round((total - before.total) * 10) / 10;
-const closed =
-  before === null
-    ? []
-    : (before.funn ?? [])
-        .filter((old) => ['kritisk', 'alvorlig'].includes(old.alvor))
-        .filter((old) => !findings.some((now) => now.id === old.id))
-        .map((old) => old.id);
+const closed = findings
+  .filter((now) => statusOf(now) === 'lukket' && previouslyOpen.some((old) => old.id === now.id))
+  .map((now) => now.id);
+const closedSerious = closed.filter((id) =>
+  previouslyOpen.some((old) => old.id === id && ['kritisk', 'alvorlig'].includes(old.virkeligAlvor ?? old.alvor)),
+);
 const convergence =
   before === null
     ? 'første runde'
-    : improvement >= 2 || closed.length > 0
+    : improvement >= 2 || closedSerious.length > 0
       ? 'framgang'
       : 'ingen målbar framgang';
 
@@ -426,11 +528,19 @@ const record = {
   rask: quick ? true : undefined,
   tidspunkt: new Date().toISOString(),
   commit: run('git', ['rev-parse', '--short', 'HEAD']).stdout.trim(),
+  /** Hash av skriptene som regnet ut summen — endres målingen, synes det her. */
+  maling: Object.fromEntries(
+    ['scripts/score.mjs', 'scripts/score-probe.ts', 'scripts/henvisninger.mjs'].map((file) => [
+      file,
+      createHash('sha256').update(readFileSync(path.join(root, file))).digest('hex').slice(0, 16),
+    ]),
+  ),
   dom: verdict,
   total,
   lavesteDimensjon: lowest,
   framgang: improvement,
   lukketSidenForrige: closed,
+  apneFunn: findings.filter(isOpen).length,
   konvergens: convergence,
   dimensjoner: dimensions,
   veto: vetoes,

@@ -5,7 +5,7 @@
  * payslip states hours for the whole month, and spreading them over the weeks would be
  * invented data — the week row points at the payslip period instead.
  */
-import { payslipCovering, payslipSummary, payslipsOverlapping, type Bucket } from './aggregate';
+import { comparePayslips, payslipCovering, payslipSummary, payslipsOverlapping, type Bucket } from './aggregate';
 import type { DateStr, Flag, Payslip, Severity } from './schemas';
 import { SEVERITY_ORDER } from './schemas';
 
@@ -36,9 +36,12 @@ export function buildTimeline(
   contractedWeeklyHours: number,
   dataRange: { start: DateStr; end: DateStr } | null,
 ): TimelineWeek[] {
+  // In date order, not the order they were added: which payslip a week shows first, and which
+  // one it reads hours from, must not depend on what the user happened to upload first.
+  const ordered = [...payslips].sort(comparePayslips);
   return weeks.map((week) => {
-    const exact = payslipCovering(payslips, week.start, week.end);
-    const overlapping = payslipsOverlapping(payslips, week.start, week.end);
+    const exact = payslipCovering(ordered, week.start, week.end);
+    const overlapping = payslipsOverlapping(ordered, week.start, week.end);
     const touchingFlags = flags.filter((flag) => flag.periodStart <= week.end && flag.periodEnd >= week.start);
     // A flag spanning a whole month must not paint every week of that month red; it is
     // shown against the payslip period instead.

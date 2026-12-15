@@ -20,6 +20,7 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-6 første ledd bokstav j",
+          "sitat": "lengde og plassering av den daglige og ukentlige arbeidstid",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-6",
           "note": "Arbeidsavtalen skal opplyse om lengde og plassering av den daglige og ukentlige arbeidstiden. Selve stillingsprosenten og timetallet følger av din egen kontrakt."
         }
@@ -47,30 +48,35 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-4 første ledd",
+          "sitat": "ni timer i løpet av 24 timer og 40 timer i løpet av sju dager",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-4",
           "note": "Alminnelig arbeidstid: 9 timer i løpet av 24 timer og 40 timer i løpet av sju dager. Grensene kan være andre ved gjennomsnittsberegning eller tariffavtale."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-6 ellevte ledd",
+          "sitat": "Tillegget skal være minst 40 prosent",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-6",
           "note": "For overtidsarbeid skal det betales et tillegg på minst 40 % av lønnen for tilsvarende arbeid i den alminnelige arbeidstiden."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-6 fjerde ledd",
+          "sitat": "ti timer i løpet av sju dager, 25 timer i fire sammenhengende uker og 200 timer",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-6",
           "note": "Overtidsarbeid skal som hovedregel ikke overstige 10 timer i sju dager, 25 timer i fire sammenhengende uker og 200 timer i 52 uker."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-4 a",
+          "sitat": "har rett til stilling tilsvarende faktisk arbeidstid",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-4a",
           "note": "Merarbeid er timer utover avtalt arbeidstid, men innenfor lovens alminnelige grenser."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-6 tolvte ledd",
+          "sitat": "overtidstimer helt eller delvis skal tas ut i form av arbeidsfri",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-6",
           "note": "Arbeidsgiver og arbeidstaker kan avtale at overtidstimene tas ut som fri, men tillegget skal betales i penger."
         }
@@ -93,12 +99,14 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-8 første og andre ledd",
+          "sitat": "minst 11 timer sammenhengende arbeidsfri i løpet av 24 timer",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-8",
           "note": "11 timer sammenhengende arbeidsfri i løpet av 24 timer, og 35 timer sammenhengende arbeidsfri i løpet av sju dager. Den ukentlige friperioden skal så langt som mulig omfatte søndag."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-8 tredje ledd",
+          "sitat": "Det kan ikke avtales kortere arbeidsfri periode enn 8 timer",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-8",
           "note": "Avtalt arbeidsfri kan ikke være kortere enn 8 timer i løpet av 24 timer eller 28 timer i løpet av sju dager."
         },
@@ -127,12 +135,14 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-9 første ledd",
+          "sitat": "overstiger fem og en halv time",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-9",
           "note": "Arbeidstaker skal ha minst én pause dersom den daglige arbeidstiden overstiger fem og en halv time. Pausene skal til sammen være minst en halv time hvis den daglige arbeidstiden er minst åtte timer."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-9 første ledd tredje punktum",
+          "sitat": "skal pausen regnes som en del av arbeidstiden",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-9",
           "note": "Pausen regnes som en del av arbeidstiden når arbeidstaker ikke fritt kan forlate arbeidsplassen, eller det ikke finnes tilfredsstillende pauserom."
         },
@@ -159,12 +169,14 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-10 andre ledd",
+          "sitat": "Arbeid på søn- og helgedager er ikke tillatt med mindre arbeidets art gjør det nødvendig",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-10",
           "note": "Arbeid på søn- og helgedager er ikke tillatt med mindre arbeidets art gjør det nødvendig."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-8 fjerde ledd",
+          "sitat": "skal ha arbeidsfri følgende søn- og helgedagsdøgn",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-8",
           "note": "Arbeidstaker skal ha arbeidsfri annenhver søn- og helgedag. Skriftlig avtale kan gi en annen ordning innenfor 26 uker."
         }
@@ -191,18 +203,21 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-11 første ledd",
+          "sitat": "Arbeid mellom kl. 2100 og kl. 0600 er nattarbeid",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-11",
           "note": "Arbeid mellom kl. 21.00 og kl. 06.00 er nattarbeid."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-11 andre ledd",
+          "sitat": "Nattarbeid er ikke tillatt med mindre arbeidets art gjør det nødvendig",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-11",
           "note": "Nattarbeid er ikke tillatt med mindre arbeidets art gjør det nødvendig. Behovet skal drøftes med tillitsvalgte."
         },
         {
           "law": "Arbeidsmiljøloven",
-          "paragraph": "§ 10-11 fjerde ledd",
+          "paragraph": "§ 10-11 sjette ledd",
+          "sitat": "skal i gjennomsnitt ikke overstige åtte timer i løpet av 24 timer",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-11",
           "note": "For arbeidstaker som jevnlig arbeider mer enn tre timer om natten skal alminnelig arbeidstid i gjennomsnitt ikke overstige åtte timer per 24 timer, beregnet over fire uker."
         }
@@ -224,12 +239,14 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-4 a",
+          "sitat": "har rett til stilling tilsvarende faktisk arbeidstid",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-4a",
           "note": "Deltidsansatte som de siste tolv månedene jevnlig har arbeidet utover avtalt arbeidstid, har rett til stilling tilsvarende faktisk arbeidstid i denne perioden."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 17-2",
+          "sitat": "§ 14-4 a kan bringes inn for en tvisteløsningsnemnd",
           "url": "https://lovdata.no/lov/2005-06-17-62/§17-2",
           "note": "Tvist om retten til større stilling kan bringes inn for Tvisteløsningsnemnda."
         }
@@ -251,12 +268,14 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-9 andre ledd",
+          "sitat": "når arbeidet er av midlertidig karakter",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-9",
           "note": "Midlertidig ansettelse er bare tillatt på de grunnlagene loven lister opp, og grunnlaget skal stå i arbeidsavtalen."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-9 sjuende ledd",
+          "sitat": "sammenhengende midlertidig ansatt i mer enn tre år",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-9",
           "note": "Arbeidstaker som har vært sammenhengende midlertidig ansatt i mer enn tre år etter andre ledd bokstav a, b, tidligere f eller noen av disse i kombinasjon, skal anses som fast ansatt."
         },
@@ -269,6 +288,7 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-6 første ledd bokstav e",
+          "sitat": "forventet varighet dersom arbeidsforholdet er midlertidig",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-6",
           "note": "Arbeidsavtalen skal oppgi forventet varighet og grunnlaget for midlertidig ansettelse."
         }
@@ -290,6 +310,7 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-15 sjette ledd",
+          "sitat": "skriftlig oppgave over beregningsmåten for lønn",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-15",
           "note": "Arbeidstaker har krav på skriftlig oppgave over beregningsmåten for lønn, beregningsgrunnlaget for feriepenger og eventuelle trekk."
         },
@@ -315,18 +336,21 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-15 tredje ledd",
+          "sitat": "Trekk i lønn og feriepenger kan ikke gjøres unntatt",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-15",
           "note": "Trekk i lønn og feriepenger kan ikke gjøres unntatt i de tilfellene som er listet opp i bokstav a til f."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-15 fjerde ledd",
+          "sitat": "skal begrenses til den del av kravet som overstiger det arbeidstaker med rimelighet trenger til underhold",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-15",
           "note": "Trekk etter tredje ledd bokstav c, e og f skal begrenses til den delen av kravet som overstiger det arbeidstakeren med rimelighet trenger til underhold."
         },
         {
           "law": "Høyesterett",
           "paragraph": "HR-2021-2532-A",
+          "sitat": "Arbeidsgivers lønnstrekk ulovlig",
           "url": "https://www.domstol.no/no/hoyesterett/avgjorelser/2021/hoyesterett-sivil/hr-2021-2532-a/",
           "note": "Avtalen lønnstrekket bygger på må konkretisere det aktuelle trekket. Standardformuleringer er ikke nok. Dommen viser til «§ 14-15 andre ledd», som var riktig ledd i 2021 — forbudet står nå i tredje ledd."
         }
@@ -346,18 +370,21 @@
         {
           "law": "Allmenngjøringsloven",
           "paragraph": "§ 5",
+          "sitat": "skal gjelde for alle arbeidstakere som utfører arbeid av den art avtalen omfatter",
           "url": "https://lovdata.no/lov/1993-06-04-58/§5",
           "note": "Tariffnemnda kan treffe vedtak om at en landsomfattende tariffavtale helt eller delvis skal gjelde for alle arbeidstakere som utfører arbeid av den art avtalen omfatter, i en bransje eller del av en bransje."
         },
         {
           "law": "Allmenngjøringsloven",
           "paragraph": "§ 6",
+          "sitat": "regulerer de enkelte arbeidstakeres lønns- og arbeidsvilkår",
           "url": "https://lovdata.no/lov/1993-06-04-58/§6",
           "note": "Et vedtak om allmenngjøring kan bare gjelde de delene av tariffavtalen som regulerer lønns- og arbeidsvilkår — derfor er det minstelønnssatsen som blir bindende for alle i bransjen."
         },
         {
           "law": "Allmenngjøringsloven",
           "paragraph": "§ 1",
+          "sitat": "sikre utenlandske arbeidstakere lønns- og arbeidsvilkår som er likeverdige",
           "url": "https://lovdata.no/lov/1993-06-04-58/§1",
           "note": "Lovens formål er å sikre utenlandske arbeidstakere lønns- og arbeidsvilkår som er likeverdige med de vilkår norske arbeidstakere har. Satsen gjelder likevel alle som jobber i bransjen."
         },
@@ -389,6 +416,7 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-11",
+          "sitat": "Arbeid mellom kl. 2100 og kl. 0600 er nattarbeid",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-11",
           "note": "Definerer nattarbeid (arbeid mellom kl. 21.00 og kl. 06.00), men regulerer ikke betaling for det."
         }
@@ -408,21 +436,24 @@
       "sources": [
         {
           "law": "Ferieloven",
-          "paragraph": "§ 10 andre ledd",
+          "paragraph": "§ 10 nr. 2",
+          "sitat": "10,2 prosent av feriepengegrunnlaget",
           "url": "https://lovdata.no/lov/1988-04-29-21/§10",
           "note": "Feriepengene utgjør 10,2 % av feriepengegrunnlaget. Det er lovens minimum, og det eneste tallet dette leddet oppgir."
         },
         {
           "law": "Ferieloven",
-          "paragraph": "§ 10 første ledd",
+          "paragraph": "§ 10 nr. 1",
+          "sitat": "beregnes på grunnlag av arbeidsvederlag som er utbetalt i opptjeningsåret",
           "url": "https://lovdata.no/lov/1988-04-29-21/§10",
           "note": "Feriepengegrunnlaget er arbeidsvederlag utbetalt i opptjeningsåret. Feriepenger fra året før, og noen andre ytelser, inngår ikke."
         },
         {
           "law": "Ferieloven",
-          "paragraph": "§ 10 tredje ledd",
+          "paragraph": "§ 10 nr. 3",
+          "sitat": "forhøyes prosentsatsen med 2,3 prosentpoeng",
           "url": "https://lovdata.no/lov/1988-04-29-21/§10",
-          "note": "For arbeidstaker over 60 år med rett til ekstraferie etter § 5 nr. 2 forhøyes prosentsatsen med 2,3 prosentpoeng — altså 12,5 % der satsen ellers er 10,2 %."
+          "note": "For arbeidstaker over 60 år med rett til ekstraferie etter § 5 nr. 2 forhøyes prosentsatsen med 2,3 prosentpoeng, regnet på toppen av satsen i nr. 2."
         },
         {
           "law": "Tariffavtale",
@@ -446,13 +477,15 @@
       "sources": [
         {
           "law": "Ferieloven",
-          "paragraph": "§ 5 første ledd",
+          "paragraph": "§ 5 nr. 1",
+          "sitat": "feriefritid på 25 virkedager hvert ferieår",
           "url": "https://lovdata.no/lov/1988-04-29-21/§5",
           "note": "Arbeidsgiver plikter å sørge for at arbeidstaker gis feriefritid på 25 virkedager hvert ferieår."
         },
         {
           "law": "Ferieloven",
-          "paragraph": "§ 7 første ledd",
+          "paragraph": "§ 7 nr. 1",
+          "sitat": "hovedferie som omfatter 18 virkedager gis i hovedferieperioden",
           "url": "https://lovdata.no/lov/1988-04-29-21/§7",
           "note": "Arbeidstaker kan kreve at hovedferie som omfatter 18 virkedager gis i hovedferieperioden 1. juni til 30. september."
         }
@@ -472,24 +505,28 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-6 første ledd",
+          "sitat": "Arbeidsavtalen skal inneholde opplysninger om forhold av vesentlig betydning",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-6",
           "note": "Lister opp hva arbeidsavtalen minst skal inneholde. Utvidet 1. juli 2024."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 14-5 andre og tredje ledd",
+          "sitat": "senest sju dager etter at arbeidsforholdet begynte",
           "url": "https://lovdata.no/lov/2005-06-17-62/§14-5",
           "note": "Skriftlig arbeidsavtale skal foreligge senest sju dager etter at arbeidsforholdet begynte, og endringer skal tas inn senest den dagen de trer i kraft."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-7",
+          "sitat": "Det skal foreligge en oversikt som viser hvor mye den enkelte arbeidstaker har arbeidet",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-7",
           "note": "Det skal finnes en oversikt som viser hvor mye den enkelte arbeidstaker har arbeidet, tilgjengelig for arbeidstaker og Arbeidstilsynet."
         },
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-3",
+          "sitat": "skal det utarbeides en arbeidsplan",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-3",
           "note": "Arbeidsplanen skal drøftes med tillitsvalgte og være tilgjengelig for arbeidstaker minst to uker før iverksettelse."
         }
@@ -507,6 +544,7 @@
         {
           "law": "Arbeidsmiljøloven",
           "paragraph": "§ 10-12 første og andre ledd",
+          "sitat": "kommer ikke til anvendelse for arbeidstaker i ledende stilling",
           "url": "https://lovdata.no/lov/2005-06-17-62/§10-12",
           "note": "Kapittel 10 gjelder ikke for arbeidstaker i ledende stilling, og med enkelte unntak ikke for arbeidstaker i særlig uavhengig stilling."
         }
