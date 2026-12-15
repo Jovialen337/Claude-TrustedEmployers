@@ -197,6 +197,12 @@ describe('midlertidig ansettelse (§ 14-9)', () => {
     expect(threeYearFlag('Vikar for fast ansatt', '2023-01-01')!.title).toContain('over 3 år');
   });
 
+  it('gir treårsflagget til en vikar, uansett hvem vikaren erstatter', () => {
+    for (const basis of ['Vikar for trener', 'Vikar for NAV-ansatt', 'Vikariat, avtalt etter tariffavtale']) {
+      expect(threeYearFlag(basis, '2022-06-01')?.title, basis).toContain('over 3 år');
+    }
+  });
+
   it('sier hva regelen krever når grunnlaget ikke kan leses, og påstår aldri «uansett grunnlag»', () => {
     const flag = threeYearFlag('Økt behov', '2023-01-01')!;
     expect(flag.title).toContain('over 3 år');

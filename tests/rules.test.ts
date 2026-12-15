@@ -246,6 +246,22 @@ describe('hviletid', () => {
     expect(flag.severity).toBe('bor_sjekkes');
   });
 
+  it('velger den usikre hvilen når to like lange står mot hverandre', () => {
+    // 07–11, 17–19, 21–01: 6 t inne i døgnet og 6 t fra 01 til døgnet er omme, som fortsetter.
+    const result = check({
+      shifts: [
+        shift('2026-08-17', '07:00', '11:00'),
+        shift('2026-08-17', '17:00', '19:00'),
+        shift('2026-08-17', '21:00', '01:00'),
+        shift('2026-08-18', '20:00', '23:00'),
+      ],
+      payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(13)])],
+    });
+    const daily = flagsFor(result, 'rest_periods').filter((f) => f.id.includes('daglig'));
+    expect(daily.length).toBeGreaterThan(0);
+    expect(daily.every((f) => f.severity !== 'sannsynlig_feil')).toBe(true);
+  });
+
   it('flagger ikke to vakter med god nok hvile', () => {
     const result = check({
       shifts: [shift('2026-08-17', '08:00', '14:00'), shift('2026-08-18', '08:00', '14:00')],

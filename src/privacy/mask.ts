@@ -48,7 +48,8 @@ const SPACES = /[\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/g;
 const DASHES = /[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/g;
 
 export function normalizeForMasking(input: string): string {
-  return input.replace(CONTROL, '').replace(SPACES, ' ').replace(DASHES, '-');
+  // NFKC turns full-width and other compatibility digits («０１０１…») into plain ones.
+  return input.normalize('NFKC').replace(CONTROL, '').replace(SPACES, ' ').replace(DASHES, '-');
 }
 
 /**
@@ -109,10 +110,64 @@ export function isValidKontonummer(text: string): boolean {
  * kontonummer has the right control digits, so that is the test. A wider net (any eleven digits
  * in any grouping) was tried and rejected: «1.1.2026-15.1.2026» passes the kontonummer check.
  */
+const LOOSE = String.raw`(?:[ \t.\-/,']{1,3}|\r?\n)`;
 const CHECKED: { kind: RedactionKind; regex: RegExp; valid: (text: string) => boolean }[] = [
   { kind: 'fodselsnummer', regex: /(?<!\d)\d{2}[ .-]\d{2}[ .-]\d{2}[ .-]?\d{5}(?!\d)/g, valid: (t) => isValidFodselsnummer(t) },
   { kind: 'kontonummer', regex: /(?<!\d)\d{4}[ .-]\d{4}[ .-]\d{3}(?!\d)/g, valid: (t) => isValidKontonummer(t) },
+  // The usual shapes with looser separators: two spaces, a tab, a slash, a comma, a line break.
+  { kind: 'fodselsnummer', regex: new RegExp(String.raw`(?<!\d)\d{6}${LOOSE}\d{5}(?!\d)`, 'g'), valid: (t) => isValidFodselsnummer(t) },
+  {
+    kind: 'kontonummer',
+    regex: new RegExp(String.raw`(?<!\d)\d{4}${LOOSE}\d{2}${LOOSE}\d{5}(?!\d)`, 'g'),
+    valid: (t) => isValidKontonummer(t),
+  },
 ];
+
+/**
+ * After a label that says what the number is — «Fødselsnummer:», «Fnr», «Kontonr.», «Utbetales
+ * til konto» — eleven digits are taken whatever stands between them (up to three spaces, tabs,
+ * dots, dashes, slashes, commas or a line break per gap), and without asking for control digits.
+ * The label is the evidence; nobody writes a date or an amount right after «Fnr». A label
+ * followed by anything other than eleven digits (an accounting account «Konto 5000», a birth
+ * date «Fnr: 010190») is left alone.
+ */
+const LABEL =
+  /(?:f(?:ø|o)dsels?(?:nummer|nr)|\bf\.?\s?nr\.?|\bfnr|person(?:nummer|nr)|pers\.?\s?nr|\bd-?nummer|\bh-?nummer|konto(?:nummer|nr)?|bankkonto|utbetal\w*\s+til)/giu;
+const LABEL_LEAD = /^[\s:.#=\-–]*/;
+const LABEL_GAP = /^(?:[ \t.\-/,']{1,3}|\r?\n)/;
+
+function maskAfterLabels(text: string, count: (kind: RedactionKind) => void): string {
+  let output = '';
+  let cursor = 0;
+  for (const match of text.matchAll(LABEL)) {
+    const labelEnd = (match.index ?? 0) + match[0].length;
+    if (labelEnd < cursor) continue;
+    const lead = LABEL_LEAD.exec(text.slice(labelEnd))![0].length;
+    const start = labelEnd + lead;
+    let position = start;
+    let digits = 0;
+    while (position < text.length && digits < 11) {
+      const char = text[position]!;
+      if (char >= '0' && char <= '9') {
+        digits += 1;
+        position += 1;
+        continue;
+      }
+      if (digits === 0) break;
+      const gap = LABEL_GAP.exec(text.slice(position));
+      const after = gap ? text[position + gap[0].length] : undefined;
+      if (!gap || after === undefined || after < '0' || after > '9') break;
+      position += gap[0].length;
+    }
+    const followedByDigit = /\d/.test(text[position] ?? '');
+    if (digits !== 11 || followedByDigit) continue;
+    const kind: RedactionKind = /konto|utbetal/i.test(match[0]) ? 'kontonummer' : 'fodselsnummer';
+    count(kind);
+    output += text.slice(cursor, start) + PLACEHOLDERS[kind];
+    cursor = position;
+  }
+  return output + text.slice(cursor);
+}
 
 /** Remove personal identifiers from text. Dates, times, hours and amounts are left alone. */
 export function maskPersonalData(input: string): MaskResult {
@@ -126,6 +181,8 @@ export function maskPersonalData(input: string): MaskResult {
       return pattern.placeholder;
     });
   }
+
+  text = maskAfterLabels(text, count);
 
   for (const checked of CHECKED) {
     text = text.replace(checked.regex, (match) => {
@@ -147,6 +204,11 @@ export function maskPersonalData(input: string): MaskResult {
 /** True if the text still contains something that looks like a personal identifier. */
 export function containsPersonalData(text: string): boolean {
   const normalized = normalizeForMasking(text);
+  let labelled = false;
+  maskAfterLabels(normalized, () => {
+    labelled = true;
+  });
+  if (labelled) return true;
   if (PATTERNS.some((pattern) => new RegExp(pattern.regex.source).test(normalized))) return true;
   return CHECKED.some((checked) =>
     [...normalized.matchAll(new RegExp(checked.regex.source, 'g'))].some(([match]) => checked.valid(match)),

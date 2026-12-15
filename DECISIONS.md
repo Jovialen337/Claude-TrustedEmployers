@@ -209,6 +209,12 @@ plus 1 488,75 kr in hours never given and 630,00 kr of feriepenger to check. ✔
   rejected: «1.1.2026-15.1.2026» passes the account-number check, and so would three columns of
   amounts. Finally, `extractStructured` refuses to send at all if anything identifiable is still
   in the masked text.
+  The evaluator then found thirteen more ways through (tabs, double spaces, slashes, commas,
+  a line break between the groups, full-width digits). Rather than chase separators, two more
+  layers: after a label that says what the number is («Fnr», «Fødselsnummer», «Kontonr.»,
+  «Utbetales til konto») any eleven digits are taken whatever stands between them, since the
+  label is the evidence; and without a label the usual shapes accept looser separators only
+  when the control digits are right. Text is NFKC-normalised first.
   `npm run score` now measures this by running eleven hostile inputs through the real decoding
   and masking, and six ordinary payslip lines that must come out unchanged. A leak there is a
   hard failure. Before, the score only checked that masking came before the prompt in the code.

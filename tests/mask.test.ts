@@ -204,4 +204,43 @@ describe('maskering av personopplysninger', () => {
       expect(prompt.replace(/\D/g, '')).not.toContain('12345678901');
     }
   });
+
+  it('fjerner et nummer etter en merkelapp, uansett hva som står mellom sifrene', () => {
+    const variants: [string, string][] = [
+      ['Konto\t1234\t56\t78901', 'Konto\t[fjernet kontonummer]'],
+      ['Konto 1234  56  78901', 'Konto [fjernet kontonummer]'],
+      ['Fnr 010190  12345', 'Fnr [fjernet fødselsnummer]'],
+      ['Fnr 010190 - 12345', 'Fnr [fjernet fødselsnummer]'],
+      ['Konto 1234/56/78901', 'Konto [fjernet kontonummer]'],
+      ['Fnr 010 190 12345', 'Fnr [fjernet fødselsnummer]'],
+      ['Fnr 010190,12345', 'Fnr [fjernet fødselsnummer]'],
+      ['Konto 12 34 56 78901', 'Konto [fjernet kontonummer]'],
+      ['Fnr 010190\n12345', 'Fnr [fjernet fødselsnummer]'],
+      ['Fnr 010190\r\n12345', 'Fnr [fjernet fødselsnummer]'],
+      ["Fnr 010190'12345", 'Fnr [fjernet fødselsnummer]'],
+      ['Fnr 0 1 0 1 9 0 1 2 3 4 5', 'Fnr [fjernet fødselsnummer]'],
+      ['Fødselsnummer: 010190 12345', 'Fødselsnummer: [fjernet fødselsnummer]'],
+      ['Utbetales til konto 1234 56 78901', 'Utbetales til konto [fjernet kontonummer]'],
+    ];
+    for (const [input, expected] of variants) {
+      expect(maskPersonalData(input).text, JSON.stringify(input)).toBe(expected);
+      expect(containsPersonalData(input), JSON.stringify(input)).toBe(true);
+    }
+  });
+
+  it('gjør sifre i full bredde om til vanlige før maskeringen', () => {
+    expect(maskPersonalData('Fnr ０１０１９０１２３４５').text).toBe('Fnr [fjernet fødselsnummer]');
+  });
+
+  it('lar en merkelapp uten elleve sifre etter seg stå', () => {
+    for (const line of [
+      'Konto 5000 Lønn 18 262,00',
+      'Fnr: 010190',
+      'Kontonr. ikke oppgitt',
+      'Utbetalt til konto 15.07.2026',
+      'Konto 1234 5678 Lønn',
+    ]) {
+      expect(maskPersonalData(line).text, line).toBe(line);
+    }
+  });
 });

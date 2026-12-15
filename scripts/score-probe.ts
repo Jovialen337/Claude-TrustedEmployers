@@ -118,6 +118,9 @@ const hostile: { navn: string; bytes: Uint8Array; hemmelig: string }[] = [
   { navn: 'konto med smalt mellomrom', bytes: utf8('Konto 1234\u202F56\u202F78901'), hemmelig: KONTO },
   { navn: 'konto med tankestrek', bytes: utf8('Konto 1234\u201356\u201378901'), hemmelig: KONTO },
   { navn: 'konto i UTF-16', bytes: utf16le('Konto 1234.56.78901'), hemmelig: KONTO },
+  { navn: 'konto med tabulator etter merkelapp', bytes: utf8('Konto\t1234\t56\t78901'), hemmelig: KONTO },
+  { navn: 'fnr over linjeskift etter merkelapp', bytes: utf8('Fnr 010190\r\n12345'), hemmelig: FNR },
+  { navn: 'fnr i fullbreddesifre', bytes: utf8('Fnr \uFF10\uFF11\uFF10\uFF11\uFF19\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15'), hemmelig: FNR },
 ];
 const benign = [
   'Periode 01.05.2026 - 31.05.2026',

@@ -24,10 +24,15 @@ type Basis = 'midlertidig_karakter' | 'vikariat' | 'utenfor_treaarsregelen' | 'u
 export function temporaryBasisKind(text: string | null): Basis {
   if (text === null || text.trim() === '') return 'ukjent';
   const basis = text.toLowerCase();
-  if (/bokstav\s*[cde]\b|praksis|arbeidsmarkedstiltak|\bnav\b|idrett|trener|dommer|kunstnerisk|forskning|tariffavtale/.test(basis)) {
+  // Vikariat first: «Vikar for trener» or «Vikariat, avtalt etter tariffavtale» is still a vikariat,
+  // and § 14-9 sjuende ledd covers it whatever the person being replaced does.
+  if (/bokstav\s*b\b|vikar/.test(basis)) return 'vikariat';
+  if (/bokstav\s*[cde]\b|praksis|arbeidsmarkedstiltak|\bnav\b|idrett|trener|dommer|kunstnerisk/.test(basis)) {
     return 'utenfor_treaarsregelen';
   }
-  if (/bokstav\s*b\b|vikar/.test(basis)) return 'vikariat';
+  // A tariff agreement under fjerde ledd covers artistic, research or sports work; on its own,
+  // «tariffavtale» or «forskning» says too little to drop the flag, so they stay unknown.
+  if (/\bfjerde ledd\b/.test(basis)) return 'utenfor_treaarsregelen';
   if (/bokstav\s*a\b|midlertidig karakter|sesong|prosjekt|engasjement|toppbelastning/.test(basis)) {
     return 'midlertidig_karakter';
   }

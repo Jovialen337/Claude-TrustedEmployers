@@ -113,7 +113,9 @@ export const restPeriods: RuleFn = (context: RuleContext): Flag[] => {
       const gapEnd = next ? Math.min(next.from, windowEnd) : windowEnd;
       const minutes = gapEnd - here.to;
       const clipped = next === undefined || next.from > windowEnd;
-      if (longest === null || minutes > longest.minutes) {
+      // On a tie, prefer the rest that runs on past the døgn: if the longest rest might be longer,
+      // the finding is not certain, and should not say it is.
+      if (longest === null || minutes > longest.minutes || (minutes === longest.minutes && clipped)) {
         longest = { minutes, before: here, after: next && next.from <= windowEnd ? next : null, clipped };
       }
     }
