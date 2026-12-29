@@ -413,7 +413,11 @@ const dimensions = [
     deler: [
       [
         'Samme data gir samme svar, i hvilken som helst rekkefølge',
-        p.determinisme?.likeKjoringer && (p.determinisme?.ulikeVedOmstokking ?? ['?']).length === 0 ? 40 : 0,
+        p.determinisme?.likeKjoringer &&
+        (p.determinisme?.ulikeVedOmstokking ?? ['?']).length === 0 &&
+        (p.determinisme?.ulikeVedLinjeomstokking ?? ['?']).length === 0
+          ? 40
+          : 0,
         40,
       ],
       ['Ingen funn uten bevis', (p.demo?.utenBevis ?? ['?']).length === 0 ? 20 : 0, 20],
@@ -489,6 +493,9 @@ const hardFail =
   facts.typecheck.ok === false ||
   p.determinisme?.likeKjoringer === false ||
   (p.determinisme?.ulikeVedOmstokking?.length ?? 0) > 0 ||
+  (p.determinisme?.ulikeVedLinjeomstokking?.length ?? 0) > 0 ||
+  // Et beløp i overskriften og brevet som ingen sannsynlig_feil-flagg bærer (K2-7).
+  p.demo?.kravsumStemmer === false ||
   facts.personvern.utenforListen.length > 0 ||
   facts.personvern.nokkelIRepoet.length > 0 ||
   // Et nummer maskeringen slipper gjennom er en lekkasje, ikke et poengtap.
@@ -516,10 +523,19 @@ const closed = findings
 const closedSerious = closed.filter((id) =>
   previouslyOpen.some((old) => old.id === id && ['kritisk', 'alvorlig'].includes(old.virkeligAlvor ?? old.alvor)),
 );
+/*
+ * Framgang krever at summen stiger med minst 2,0, eller at det står færre åpne
+ * kritisk/alvorlig-funn enn sist. Runde 2 lukket tolv og åpnet atten, og talte likevel som
+ * framgang etter den gamle regelen («minst ett lukket»), som bare så den ene siden.
+ */
+const openSerious = (list) =>
+  list.filter((f) => isOpen(f) && ['kritisk', 'alvorlig'].includes(f.virkeligAlvor ?? f.alvor)).length;
+const seriousBefore = before === null ? null : openSerious(before.funn ?? []);
+const seriousNow = openSerious(findings);
 const convergence =
   before === null
     ? 'første runde'
-    : improvement >= 2 || closedSerious.length > 0
+    : improvement >= 2 || seriousNow < seriousBefore
       ? 'framgang'
       : 'ingen målbar framgang';
 
@@ -541,6 +557,7 @@ const record = {
   framgang: improvement,
   lukketSidenForrige: closed,
   apneFunn: findings.filter(isOpen).length,
+  apneAlvorlige: { nå: seriousNow, forrige: seriousBefore, lukketAlvorlige: closedSerious },
   konvergens: convergence,
   dimensjoner: dimensions,
   veto: vetoes,

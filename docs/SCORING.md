@@ -36,15 +36,18 @@ videre.
 
 **Harde feil** (gir IKKE GODKJENT uansett sum): tester som feiler, typecheck som feiler, to
 like kjøringer som gir ulikt svar — også når slippene og vaktene legges inn i en annen
-rekkefølge (sonden stokker dem om 20 ganger med fast frø) — personopplysninger utenfor den
-godkjente listen, en
+rekkefølge, eller linjene på en slipp står i en annen rekkefølge (sonden stokker hver av dem
+20 ganger med fast frø, og linjene sammenlignes på regel, alvor og beløp) — en kravsum som
+ikke er summen av `sannsynlig_feil`-beløpene, personopplysninger utenfor den godkjente
+listen, en
 API-nøkkel i repoet, et oppdiktet nummer som slipper gjennom maskeringen i sonden
 (`scripts/score-probe.ts`, «maskering»).
 
 **Veto** er forbeholdt det appen aldri skal gjøre, og settes bare av portvakten, på et funn
 som er reprodusert:
 
-1. et falskt krav merket `sannsynlig_feil` — altså et krav på penger som ikke finnes
+1. et beløp appen legger fram som krav og som ikke finnes — i et `sannsynlig_feil`-flagg, i
+   kravsummen («Anslag: ikke betalt for arbeid») eller i brevet til arbeidsgiveren
 2. personopplysninger som forlater maskinen umaskert
 3. en regel som viser til lovtekst som ikke sier det regelen sier
 4. et resultat som ikke er det samme to ganger på samme data
@@ -149,8 +152,14 @@ seg selv på ubekreftede funn er verre enn ingen vurdering.
 5. Det som er akseptert, rettes — med test, og med kildehenvisning når det er juss.
 6. Ny runde, fra punkt 1.
 
-**Når det stopper.** En runde er framgang hvis summen stiger med minst 2,0, eller hvis minst
-ett åpent `alvorlig`/`kritisk` funn står som `lukket`. To runder på rad uten framgang betyr konvergert:
+**Når det stopper.** En runde er framgang hvis summen stiger med minst 2,0, eller hvis det
+står færre åpne `alvorlig`/`kritisk` funn enn i forrige runde. Å lukke noen er ikke nok hvis
+like mange nye kom til: runde 2 lukket tolv, åpnet atten, og talte etter den gamle regelen
+som framgang.
+
+**Lukking mot oppgaven.** Når en commit sier at den lukker en oppgave i dommen, viser
+portvakten til hvert ferdig-når-krav i oppgaven, ikke bare funnets egen reproduksjon. K1 ble
+lukket på sin reproduksjon i runde 2 mens et annet krav i samme oppgave sto åpent (K2-3). To runder på rad uten framgang betyr konvergert:
 da er det som er lett å finne, funnet, og neste forbedring krever noe annet enn en runde til
 — ekte data, en bruker å se over skulderen på, en jurist. Å kjøre videre da er churn, og
 churn på juridisk kode er en risiko i seg selv.

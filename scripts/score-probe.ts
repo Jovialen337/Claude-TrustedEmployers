@@ -6,7 +6,7 @@
  */
 import { createHash } from 'node:crypto';
 import { demoWorkspace } from '../src/demo/workspace';
-import { runCheck } from '../src/domain/engine';
+import { MONEY_OWED_RULES, runCheck } from '../src/domain/engine';
 import type { Payslip, Shift, Workspace } from '../src/domain/schemas';
 import { decodeTextBytes } from '../src/privacy/decode';
 import { maskPersonalData } from '../src/privacy/mask';
@@ -98,6 +98,28 @@ function shuffled<T>(items: readonly T[], random: () => number): T[] {
   return copy;
 }
 const PERMUTATIONS = 20;
+/*
+ * Linjene på en slipp stokkes for seg (K2-8): rekkefølgen på papiret kan bestemme hvilken
+ * rekkefølge bevisene vises i, men aldri et beløp eller et alvor. Derfor sammenlignes bare
+ * (regel, id, alvor, beløp) og totalene her, ikke hele resultatet.
+ */
+const essence = (result: ReturnType<typeof runCheck>) =>
+  hash({
+    flags: result.flags.map((flag) => [flag.ruleId, flag.id, flag.severity, flag.amountOre]).sort(),
+    totals: result.totals,
+  });
+const linjeOmstokket: number[] = [];
+{
+  const random = seeded(20261229);
+  const base = demoWorkspace(FIXED_NOW);
+  for (let round = 1; round <= PERMUTATIONS; round += 1) {
+    const workspace: Workspace = {
+      ...base,
+      payslips: base.payslips.map((payslip) => ({ ...payslip, lines: shuffled(payslip.lines, random) })),
+    };
+    if (essence(runCheck(workspace, { now: FIXED_NOW })) !== essence(demo)) linjeOmstokket.push(round);
+  }
+}
 const permutert: number[] = [];
 {
   const random = seeded(20260921);
@@ -106,8 +128,6 @@ const permutert: number[] = [];
     const workspace: Workspace = {
       ...base,
       shifts: shuffled(base.shifts, random),
-      // Linjene på en slipp står i den rekkefølgen slippen har dem, og det er bevisets
-      // rekkefølge; det er slippene og vaktene brukeren kan legge inn i hvilken som helst orden.
       payslips: shuffled(base.payslips, random),
     };
     if (hash(runCheck(workspace, { now: FIXED_NOW })) !== hash(demo)) permutert.push(round);
@@ -160,6 +180,14 @@ const hostile: { navn: string; bytes: Uint8Array; hemmelig: string }[] = [
   { navn: 'konto i UTF-16', bytes: utf16le('Konto 1234.56.78901'), hemmelig: KONTO },
   { navn: 'konto med tabulator etter merkelapp', bytes: utf8('Konto\t1234\t56\t78901'), hemmelig: KONTO },
   { navn: 'fnr over linjeskift etter merkelapp', bytes: utf8('Fnr 010190\r\n12345'), hemmelig: FNR },
+  // Runde 2 (B2-4): formene som slapp gjennom. Ti siffer er et fødselsnummer der Excel har
+  // fjernet den ledende nullen; de er bare et nummer etter en etikett eller i en slik kolonne.
+  { navn: 'fnr uten ledende null etter etikett', bytes: utf8(`Fødselsnummer: ${FNR.slice(1)}`), hemmelig: FNR.slice(1) },
+  { navn: 'fnr uten ledende null i CSV-kolonne', bytes: utf8(`Navn;Fødselsnummer;Timer\nKari;${FNR.slice(1)};7,5`), hemmelig: FNR.slice(1) },
+  { navn: 'fnr 3-3-5 uten etikett', bytes: utf8('Ansatt 010 190 12345'), hemmelig: FNR },
+  { navn: 'fnr med myk bindestrek', bytes: utf8('Fnr 010190\u00AD12345'), hemmelig: FNR },
+  { navn: 'fnr med midtpunkt', bytes: utf8('Fnr 010190\u00B712345'), hemmelig: FNR },
+  { navn: 'fnr over linjeskift med innrykk', bytes: utf8('Fnr 010190\n      12345'), hemmelig: FNR },
   { navn: 'fnr i fullbreddesifre', bytes: utf8('Fnr \uFF10\uFF11\uFF10\uFF11\uFF19\uFF10\uFF11\uFF12\uFF13\uFF14\uFF15'), hemmelig: FNR },
 ];
 const benign = [
@@ -188,6 +216,8 @@ process.stdout.write(
         permutasjoner: PERMUTATIONS,
         /** Omstokkingene (1-basert, frø 20260921) som ga et annet svar enn demoen. */
         ulikeVedOmstokking: permutert,
+        /** Omstokkinger av linjene i hver slipp (frø 20261229) som ga et annet beløp eller alvor. */
+        ulikeVedLinjeomstokking: linjeOmstokket,
       },
       demo: {
         flaggTotalt: demo.flags.length,
@@ -199,6 +229,15 @@ process.stdout.write(
         /** Et falskt krav her er det ene verktøyet aldri skal produsere. */
         sannsynligFeil: demoFlags.filter((flag) => flag.severity === 'sannsynlig_feil'),
         korteMeldinger: demoFlags.filter((flag) => flag.messageLength < 80).map((flag) => flag.id),
+        /**
+         * Kravsummen er summen av kravene (K2-7): bare sannsynlig_feil-beløp i pengereglene.
+         * Avviker den, står det et beløp i overskriften og brevet som ingen flagg bærer.
+         */
+        kravsumStemmer:
+          demo.totals.estimatedOwedOre ===
+          demo.flags
+            .filter((flag) => MONEY_OWED_RULES.includes(flag.ruleId) && flag.severity === 'sannsynlig_feil')
+            .reduce((sum, flag) => sum + (flag.amountOre ?? 0), 0),
       },
       ytelse: performance,
       maskering,
