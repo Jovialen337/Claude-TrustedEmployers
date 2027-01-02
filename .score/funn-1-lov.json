@@ -1,0 +1,167 @@
+[
+  {
+    "id": "L2",
+    "dimensjon": "D1",
+    "alvor": "alvorlig",
+    "veto": true,
+    "status": "bekreftet",
+    "hva": "Treårsregelen presenteres som gjeldende «uansett hva grunnlaget for midlertidigheten var», og kildenoten for § 14-9 sjuende ledd gjengir leddet uten de begrensende ordene. § 14-9 (7) gjelder bare ansettelse «etter andre ledd bokstav a, b, tidligere f». En praksisarbeider (c), deltaker i arbeidsmarkedstiltak (d) eller idrettstrener (e) får beskjed om at hun regnes som fast ansatt etter tre år. Vetotype 3: regelen viser til § 14-9 sjuende ledd for noe leddet uttrykkelig ikke sier.",
+    "hvor": "src/domain/rules/temporaryEmployment.ts:5-7, :71-73; rules/no_default.json:243, :257-259",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l2-l3-temp.ts → midlertidig fra 2022-06-01 med grunnlag «Praksisarbeid (§ 14-9 andre ledd bokstav c)», «Arbeidsmarkedstiltak i regi av NAV (bokstav d)» og «Idrettstrener (bokstav e)» gir alle [bor_sjekkes] «Du har vært midlertidig ansatt i over 3 år» med teksten «regnes du som fast ansatt — uansett hva grunnlaget for midlertidigheten var», og flaggets «Regelen» viser «§ 14-9 sjuende ledd — Arbeidstaker som har vært sammenhengende midlertidig ansatt i mer enn tre år, skal anses som fast ansatt.» Lovtekst: docs/lovtekst/arbeidsmiljoloven.txt:1988 «… i mer enn tre år etter andre ledd bokstav a, b, tidligere f eller noen av disse i kombinasjon, skal anses som fast ansatt …».",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L3",
+    "dimensjon": "D1",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "sannsynlig",
+    "hva": "«Den gamle fireårsregelen gjelder ikke lenger» og en treårsgrense for alle, uten hensyn til ansettelsesdato. Ifølge Arbeidstilsynet gjelder fortsatt fire år for ansettelser på grunn av midlertidig karakter som ble inngått før 1.1.2024. Overgangsregelen står ikke i docs/lovtekst, så påstanden hviler bare på en nettkilde. Derfor sannsynlig, og alvorlig er nedjustert til moderat.",
+    "hvor": "rules/no_default.json:243; src/domain/rules/temporaryEmployment.ts:5-7, :57-60",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l2-l3-temp.ts → sesongarbeid (midlertidig karakter) fra 2022-06-01, data til aug. 2025 (3 år 2 mnd) gir [bor_sjekkes] «… regnes du som fast ansatt». grep «fire år|overgang» i docs/lovtekst/arbeidsmiljoloven.txt: ingen treff. Kilde utenfor korpus: Arbeidstilsynets side om midlertidig ansettelse (forskerens kopi /tmp/claude-0/s/029719069173/scratchpad/lov/web/mid.txt:127-128).",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L4",
+    "dimensjon": "D1",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Ytre grenser for overtid har byttet ledd. 25 t per sju dager står som «§ 10-6 femte ledd», men femte ledd sier 20 t; 25 t er Arbeidstilsynets ramme i sjette ledd. 300 t per 52 uker står som «§ 10-6 sjette ledd», men tallet står i femte ledd. Kommentaren i overtime.ts har samme ombytting. Meldingen sier at grensen «kan ikke avtales bort» og spør i neste setning om tillatelsen fra Arbeidstilsynet finnes. Ikke veto: tallene står i § 10-6, og det er leddhenvisningen som er feil, ikke regelens innhold.",
+    "hvor": "src/domain/thresholds.ts:132, :152; src/domain/rules/overtime.ts:102-104, :128-132",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l4-outer.ts → maxOvertimeHoursPer7Days 26: «Lovens ytre grense=25,0 t (arbeidsmiljøloven § 10-6 femte ledd)»; maxOvertimeHoursPer52Weeks 350: «300,0 t (arbeidsmiljøloven § 10-6 sjette ledd)». Lovtekst: arbeidsmiljoloven.txt:1273 (femte ledd: 20 t / 50 t / 300 t), :1274 (sjette ledd: Arbeidstilsynet, 25 t / 200 t per 26 uker).",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L5",
+    "dimensjon": "D1",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Ytre grense for alminnelig arbeidstid er alltid 12,5 t/54 t (§ 10-5 andre ledd, som krever tariffavtale). Med individuell gjennomsnittsavtale (§ 10-5 første ledd) er grensen 10 t per døgn og 50 t i én enkelt uke. Med gjennomsnittsavtale, ingen tariffavtale oppgitt og 11 t/døgn i kontrakten er appen taus, og den regner timen mellom 10 og 11 som merarbeid. Forskerens probe (uten gjennomsnittsavtale) gir faktisk flagget «hoyere-grense-uten-avtale», men proben filtrerte det bort. Hullet finnes bare når gjennomsnittsavtale er krysset av. tariffavtale = null kan bety «ikke oppgitt», så rettelsen bør nevne begge grensene i stedet for å anta at det ikke finnes tariffavtale.",
+    "hvor": "src/domain/thresholds.ts:93-112",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l5-outer.ts → averagingAgreement true, tariffavtale null, 11 t/48 t, man–tors 07–18 (4 × 11 t): bare [til_info] «6,5 t merarbeid», ingen ytre-grense-flagg og intet overtidskrav. Etter § 10-5 (1) (arbeidsmiljoloven.txt:1240-1242) er 4 t over 10 t overtid; tillegget er 4 × 79,40 kr = 317,60 kr (19 850 øre × 40 % = 7 940 øre/t). Med 13 t sier flagget «12,5 t (§ 10-5 andre ledd)».",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L6",
+    "dimensjon": "D1",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Når søndagsavtale er oppgitt, blir alt til_info, også fem søndager på rad uten én fri søn- eller helgedag. Meldingen gjengir selv vilkåret i § 10-8 (4) tredje punktum (ukentlig fridøgn på søn-/helgedag minst hver fjerde uke), men sjekker det ikke og sier «så dette er til informasjon».",
+    "hvor": "src/domain/rules/sundayWork.ts:128-132, :149-151",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l6-l8-sun.ts → sundayWorkAgreement true, søndagene 2., 9., 16., 23. og 30. aug. 2026 (ingen helligdager): [til_info] «Du har jobbet flere søndager på rad», bevis «Jobbet=5; Fri=0; Søndager på rad=4». Lovtekst: arbeidsmiljoloven.txt:1304 «… likevel slik at det ukentlige fridøgn minst hver fjerde uke faller på en søn- eller helgedag».",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L7",
+    "dimensjon": "D1",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "To vernede perioder regnes bare som «på rad» når det er 5–9 dager mellom dem. Søndag, helligdag midt i uka og søndag etter hverandre telles ikke, og brukeren får «det ser ut til å være oppfylt» i samme melding som sier at hun skal ha fri følgende søn- eller helgedag. Forslaget om å sammenligne nabovinduer etter indeks i windows er riktig og minst mulig.",
+    "hvor": "src/domain/rules/sundayWork.ts:87-96, :107-111",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l6-l8-sun.ts → 10.5, 14.5 (Kristi himmelfart) og 17.5.2026 gir [til_info] «Du har jobbet 3 søn- eller helgedager … det ser ut til å være oppfylt her»; 1.5 (fredag) og 3.5.2026 gir det samme. Lovtekst: arbeidsmiljoloven.txt:1304 «Arbeidstaker som har utført søn- og helgedagsarbeid, skal ha arbeidsfri følgende søn- og helgedagsdøgn.»",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L9",
+    "dimensjon": "D1",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Kilden for gjennomsnittsregelen for nattarbeidstakere står som «§ 10-11 fjerde ledd». Fjerde ledd gjelder tariffavtale om nattarbeid; gjennomsnittsregelen står i sjette ledd. Henvisningen vises under «Regelen» på hvert nattarbeidsflagg. Alvoret er satt høyere enn forskerens moderat, fordi skalaen sier gal lovhenvisning i et funn brukeren ser. Ikke veto: innholdet står i § 10-11, men i et annet ledd.",
+    "hvor": "rules/no_default.json:203-207",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l9-l16-l17-sources.ts → flagget «32,0 t nattarbeid i perioden» viser «Arbeidsmiljøloven § 10-11 fjerde ledd — For arbeidstaker som jevnlig arbeider mer enn tre timer om natten …». Lovtekst: arbeidsmiljoloven.txt:1334 (fjerde ledd: tariffavtale om nattarbeid), :1336 (sjette ledd: åtte timer i snitt over fire uker).",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L10",
+    "dimensjon": "D6",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Nattsnittflagget regner riktig: 180 t / (28 − 4 × 35/24) = 180 / 22,17 = 8,12. Men nevneren vises med enheten «t» («vi deler på 22,17 t», «Perioder det deles på=22,17 t»), og den er døgn. Tittelen sier «per arbeidsdag», mens loven og meldingen sier «i løpet av 24 timer» / «per døgn». Dessuten står det «Loven sier at beregningen skal ta utgangspunkt i en arbeidsfri periode på 35 t»; lovteksten sier at minimumsperioden i § 10-8 andre ledd «skal ikke tas med».",
+    "hvor": "src/domain/rules/nightWork.ts:135, :143-149",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/lov/probe-night.ts (lest; fem netter 22–07 i fire uker) → [bor_sjekkes] «Mer enn 8,0 t i snitt per arbeidsdag som nattarbeidstaker», melding «… så vi deler på 22,17 t og ikke på alle 28 døgnene», bevis «Perioder det deles på=22,17 t (28 døgn − 4 ukehviler à 35,0 t)». Lovtekst: arbeidsmiljoloven.txt:1336-1338.",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L11",
+    "dimensjon": "D1",
+    "alvor": "liten",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Nattarbeidsmeldingen sier at arbeid mellom 21 og 06 er nattarbeid, men nevner ikke unntaket for arbeid på to skift mellom 06 og 24 i § 10-11 (1) tredje punktum. Unntaket kan aldri gjøre noen til nattarbeidstaker (høyst 3 t mellom 21 og 24), så det påvirker bare til_info-flagget.",
+    "hvor": "src/domain/rules/nightWork.ts:77-81",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/lov/probe-night.ts → fire vakter 15:00–23:30 gir «to-skift: night_work:nattarbeid | til_info | 10,0 t nattarbeid i perioden» uten forbehold. Lovtekst: arbeidsmiljoloven.txt:1331 «Som nattarbeid regnes ikke arbeid på to skift som legges mellom kl. 0600 og kl. 0000.»",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L12",
+    "dimensjon": "D1",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "En fast ansatt med 0 % og uten timetall som jobber 20 t hver uke, får ingenting om retten til stilling etter faktisk arbeidstid (§ 14-4 a), reelt stillingsomfang (§ 14-9 (1)) eller at arbeidstakers påstand om stillingsomfang legges til grunn (§ 14-6 (4)). actualHours returnerer tomt når avtalt tid er ≤ 0. Samme mønster med 20 % gir flagget «Du har jobbet som … — kontrakten sier 20 %». Den mest utsatte arbeidstakeren får altså mindre enn en med litt stilling.",
+    "hvor": "src/domain/rules/actualHours.ts:20",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l12-zero.ts → 16 hele uker à 4 × 5 t, lønnsslipper som stemmer. 0 %: bare contract_contents til_info, ingen tekst om påstand/reelt stillingsomfang. 20 %: [bor_sjekkes] actual_hours_vs_contract. Lovtekst: arbeidsmiljoloven.txt:1972 («reelt stillingsomfang»), :1905-1907 (§ 14-6 (4)), :1819 (§ 14-4 a).",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L13",
+    "dimensjon": "D1",
+    "alvor": "alvorlig",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Med gjennomsnittsavtale sjekkes snittet aldri mot § 10-4s 40 t (§ 10-5 (1): «i gjennomsnitt ikke blir lenger enn foreskrevet i § 10-4»). Alt opp til kontraktens ukegrense kalles merarbeid, og meldingen sier at det «gir ikke krav på overtidstillegg etter loven». Med 52 hele uker à 47,5 t blir 510 t kalt merarbeid. Minst 7,5 t per uke ligger over et snitt på 40 t, og tillegget for 390 t er 390 × 79,40 kr = 30 966,00 kr. Alvoret er satt høyere enn forskerens moderat, på grunnlag av 52-ukerskjøringen. Det er ikke kritisk, fordi en gjennomsnittsperiode som går ut over dataene i teorien kan jevne seg ut.",
+    "hvor": "src/domain/rules/overtime.ts:183-197, :343-364",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l13-avg.ts → averagingAgreement true, 10 t/48 t, 37,5 t avtalt, 5 × 9,5 t i uka. 8 uker: [til_info] «70,0 t merarbeid — ikke det samme som overtid». 52 uker: [til_info] «510,0 t merarbeid — ikke det samme som overtid», amountOre null. Ingen overtidsflagg nevner 40 t / § 10-4. Lovtekst: arbeidsmiljoloven.txt:1240-1242, :1270.",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L14",
+    "dimensjon": "D1",
+    "alvor": "moderat",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Samlet arbeidstid etter § 10-6 åttende ledd (13 t per 24 t, 48 t per sju dager i snitt) sjekkes ikke. En vakt på 15 t uten pause gir bare pauseflagget, ikke noe om 13-timersgrensen (som bare tariffavtale kan heve, til 16 t, jf. niende ledd).",
+    "hvor": "src/domain/rules/overtime.ts (ingen sjekk; grep etter 13 t / samlet arbeidstid i src/domain gir ingen treff)",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l14-total.ts → 18.8.2026 07:00–22:00, 9 t ordinært + 6 t overtid à 277,90 kr (= 198,50 × 1,4; 6 × 27 790 = 166 740 øre): breaks [bor_sjekkes] «Ingen pause registrert på en vakt på 15,0 t», ellers bare til_info. Ingen flagg nevner 13 t eller samlet arbeidstid. Lovtekst: arbeidsmiljoloven.txt:1276, :1281.",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L15",
+    "dimensjon": "D1",
+    "alvor": "liten",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Fortrinnsrett for deltidsansatte (§ 14-3), forespørsel om mer forutsigbare vilkår (§ 14-8 a) og varsel en måned før fratreden for midlertidig ansatte i mer enn ett år (§ 14-9 (5)) nevnes ingen steder. § 14-9 (5) kan appen oppdage selv (midlertidig, startdato, sluttdato).",
+    "hvor": "src/domain/rules/temporaryEmployment.ts; rules/no_default.json",
+    "reproduksjon": "grep -rn \"14-3\\|14-8 a\\|fortrinnsrett\\|14-9 femte\\|en måned før\\|varsel\" src/domain rules src → ingen treff. Lovtekst: arbeidsmiljoloven.txt:1783 (§ 14-3), :1964 (§ 14-8 a (1)), :1986 (§ 14-9 (5)).",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L16",
+    "dimensjon": "D1",
+    "alvor": "liten",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Kildenotene for § 10-7 og § 10-3 tillegger loven noe den ikke sier. § 10-7 sier at oversikten skal være tilgjengelig for Arbeidstilsynet og tillitsvalgte, ikke for arbeidstaker. I § 10-3 gjelder fristen på to uker drøfting med tillitsvalgte, ikke at planen skal være tilgjengelig for arbeidstaker. Samme lesning står i arbeidsplanflagget («Lovens krav=Arbeidsplan tilgjengelig minst to uker i forveien»), som nesten alle brukere får. Fjortendagersregelen står i Arbeidstilsynets veiledning (nettkilde), så innholdet er ikke oppdiktet; feilen er at det tilskrives lovteksten.",
+    "hvor": "rules/no_default.json:480, :486; src/domain/rules/contractContents.ts:133, :139-140, :144",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l9-l16-l17-sources.ts → contract_contents [til_info] «Arbeidsplanen skal være klar to uker i forveien», bevis «Lovens krav=Arbeidsplan tilgjengelig minst to uker i forveien», «Regelen» med «§ 10-7 — … tilgjengelig for arbeidstaker og Arbeidstilsynet» og «§ 10-3 — … tilgjengelig for arbeidstaker minst to uker før iverksettelse». Lovtekst: arbeidsmiljoloven.txt:1297, :1198.",
+    "fra": "lovforsker"
+  },
+  {
+    "id": "L17",
+    "dimensjon": "D1",
+    "alvor": "liten",
+    "veto": false,
+    "status": "bekreftet",
+    "hva": "Kildenoten for «§ 10-8 første og andre ledd» inneholder «Den ukentlige friperioden skal så langt som mulig omfatte søndag». Den setningen er § 10-8 fjerde ledd første punktum.",
+    "hvor": "rules/no_default.json:95-97",
+    "reproduksjon": "npx tsx /tmp/claude-0/s/029719069173/scratchpad/portvakt-lov/l17-rest-note.ts → hvileflagget «Bare 8,0 t fri mellom to vakter» viser «§ 10-8 første og andre ledd — … Den ukentlige friperioden skal så langt som mulig omfatte søndag.» Lovtekst: arbeidsmiljoloven.txt:1304 «(4) Arbeidsfri som nevnt i andre ledd skal så vidt mulig omfatte søndag.»",
+    "fra": "lovforsker"
+  }
+]
