@@ -243,4 +243,118 @@ describe('maskering av personopplysninger', () => {
       expect(maskPersonalData(line).text, line).toBe(line);
     }
   });
+
+  describe('formene som slapp gjennom i runde 2 (B2-4)', () => {
+    // Fødselsnummeret uten den ledende nullen, slik et regneark lagrer det.
+    const TI = SYNTETISK_FNR.slice(1);
+    const tre = `${SYNTETISK_FNR.slice(0, 3)} ${SYNTETISK_FNR.slice(3, 6)} ${SYNTETISK_FNR.slice(6)}`;
+
+    const leaks = (text: string, secret: string) =>
+      maskPersonalData(decodeTextBytes(new TextEncoder().encode(text))).text.replace(/\D/g, '').includes(secret);
+
+    it('tar ti siffer etter en etikett, der regnearket har fjernet nullen', () => {
+      expect(maskPersonalData(`Fødselsnummer: ${TI}`).text).toBe('Fødselsnummer: [fjernet fødselsnummer]');
+      expect(maskPersonalData(`Fnr ${TI}`).text).toBe('Fnr [fjernet fødselsnummer]');
+      expect(containsPersonalData(`Fødselsnummer: ${TI}`)).toBe(true);
+      // En dato etter «konto» er ikke et nummer uten null.
+      expect(maskPersonalData('Utbetales til konto 15.07.2026 10').text).toBe('Utbetales til konto 15.07.2026 10');
+    });
+
+    it('tar kolonnen under en overskrift som sier fødselsnummer eller kontonummer', () => {
+      const csv = ['Navn;Fødselsnummer;Dato;Timer', `Kari;${TI};17.07.2026;7,5`, `Ola;${SYNTETISK_FNR};18.07.2026;6`].join('\n');
+      const masked = maskPersonalData(csv);
+      expect(masked.text).toBe(
+        ['Navn;Fødselsnummer;Dato;Timer', 'Kari;[fjernet fødselsnummer];17.07.2026;7,5', 'Ola;[fjernet fødselsnummer];18.07.2026;6'].join('\n'),
+      );
+      expect(describeRedactions(masked.redactions)).toBe('Fjernet før sending: 2 fødselsnummer.');
+      expect(containsPersonalData(csv)).toBe(true);
+
+      const tabbed = [`Ansatt\tKontonummer\tBeløp`, `Kari\t${KONTO_UTEN_BANK.slice(1)}\t18 262,00`].join('\n');
+      expect(maskPersonalData(tabbed).text).toBe(['Ansatt\tKontonummer\tBeløp', 'Kari\t[fjernet kontonummer]\t18 262,00'].join('\n'));
+    });
+
+    it('lar kolonner uten slik overskrift stå, og celler som ikke er et nummer', () => {
+      const plain = ['Dato;Fra;Til;Timer;Beløp', '17.07.2026;17:00;22:00;5;992,50', '18.07.2026;08:00;16:00;7,5;1488,75'].join('\n');
+      expect(maskPersonalData(plain).text).toBe(plain);
+      const notNumber = ['Navn;Fødselsnummer', 'Kari;ikke oppgitt', 'Ola;010190'].join('\n');
+      expect(maskPersonalData(notNumber).text).toBe(notNumber);
+    });
+
+    it('tar 3-3-5 uten etikett når kontrollsifrene stemmer', () => {
+      expect(maskPersonalData(`Ansatt ${tre}`).text).toBe('Ansatt [fjernet fødselsnummer]');
+      // Samme form med feil kontrollsiffer er ingens nummer, og kan være tre tall i en tabell.
+      expect(maskPersonalData('Ansatt 123 456 78901').text).toBe('Ansatt 123 456 78901');
+    });
+
+    it('ser gjennom myk bindestrek, midtpunkt og linjeskift med innrykk', () => {
+      for (const [input, secret] of [
+        [`Fnr ${SYNTETISK_FNR.slice(0, 6)}\u00AD${SYNTETISK_FNR.slice(6)}`, SYNTETISK_FNR],
+        [`Fnr ${SYNTETISK_FNR.slice(0, 6)}\u00B7${SYNTETISK_FNR.slice(6)}`, SYNTETISK_FNR],
+        [`Fnr ${SYNTETISK_FNR.slice(0, 6)}\n      ${SYNTETISK_FNR.slice(6)}`, SYNTETISK_FNR],
+        [`Ansatt ${SYNTETISK_FNR.slice(0, 6)}\u00AD${SYNTETISK_FNR.slice(6)}`, SYNTETISK_FNR],
+        [`Ansatt ${SYNTETISK_FNR.slice(0, 6)}\u2022${SYNTETISK_FNR.slice(6)}`, SYNTETISK_FNR],
+        [`Ansatt ${SYNTETISK_FNR.slice(0, 6)}\n\t${SYNTETISK_FNR.slice(6)}`, SYNTETISK_FNR],
+      ] as const) {
+        expect(leaks(input, secret), JSON.stringify(input)).toBe(false);
+        expect(containsPersonalData(input), JSON.stringify(input)).toBe(true);
+      }
+    });
+
+    it('sender ikke nummeret i en CSV-kolonne til Claude', async () => {
+      const csv = `Navn;Fødselsnummer;Dato;Fra;Til\nKari;${TI};17.07.2026;17:00;22:00`;
+      let sent = '';
+      const result = await extractStructured({
+        text: csv,
+        kind: 'vaktplan',
+        schema: ExtractedSchedule,
+        send: async ({ prompt }) => {
+          sent += prompt;
+          return JSON.stringify({ shifts: [], notes: [] });
+        },
+      }).catch((error: unknown) => ({ error }));
+      expect(sent.length).toBeGreaterThan(0);
+      expect(sent.replace(/\D/g, '')).not.toContain(TI);
+      expect(JSON.stringify(result)).not.toContain(TI);
+      expect(sent).toContain('[fjernet fødselsnummer]');
+    });
+  });
+  it('finner et nummer uten etikett uansett hva som står mellom sifrene, når kontrollsifrene stemmer', () => {
+    const f = SYNTETISK_FNR;
+    const k = KONTO_UTEN_BANK;
+    const arabic = [...f].map((digit) => String.fromCodePoint(0x0660 + Number(digit))).join('');
+    const devanagari = [...f].map((digit) => String.fromCodePoint(0x0966 + Number(digit))).join('');
+    for (const input of [
+      `${f.slice(0, 6)}    ${f.slice(6)}`,
+      [...f].join(' '),
+      arabic,
+      devanagari,
+      `${f}${k}`,
+      `${k.slice(0, 4)}    ${k.slice(4, 6)}    ${k.slice(6)}`,
+      `Konto: ${k.slice(0, 4)}&nbsp;${k.slice(4, 6)}&nbsp;${k.slice(6)}`,
+      `"${f.slice(0, 6)}"\t"${f.slice(6)}"`,
+      `${f.slice(0, 6)}_${f.slice(6)}`,
+      `${f.slice(0, 6)}:${f.slice(6)}`,
+      `${f.slice(0, 6)}|${f.slice(6)}`,
+      `${f.slice(0, 6)};${f.slice(6)}`,
+      `${f.slice(0, 6)} (${f.slice(6)})`,
+    ]) {
+      const masked = maskPersonalData(input).text;
+      expect(masked.replace(/\D/g, ''), JSON.stringify(input)).not.toContain(f.slice(1));
+      expect(masked.replace(/\D/g, ''), JSON.stringify(input)).not.toContain(k.slice(1));
+      expect(containsPersonalData(input), JSON.stringify(input)).toBe(true);
+    }
+  });
+
+  it('tar ikke et vaktplanrad eller en dato for et kortnummer', () => {
+    for (const line of [
+      '24.8.2024 0615 2024-11-28 12:30',
+      '18/11/2026 0715 2025-05-22 01.30',
+      '17.07.2026;17:00;22:00;5',
+      '01.05.2026 - 31.05.2026 18 262,00',
+    ]) {
+      expect(maskPersonalData(line).text, line).toBe(line);
+    }
+    // Et kortnummer i firergrupper har riktig Luhn-siffer, og blir tatt.
+    expect(maskPersonalData('Kort 4111 1111 1111 1111').text).toBe('Kort [fjernet kortnummer]');
+  });
 });

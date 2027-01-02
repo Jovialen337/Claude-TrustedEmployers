@@ -278,6 +278,25 @@ plus 1 488,75 kr in hours never given and 630,00 kr of feriepenger to check. ✔
 
 ## Extraction and privacy
 
+- **2027-01-02 — Masking: fold first, then read the number as a cluster (B2-4).** Round 2 found
+  fødselsnummer reaching Claude in forms no pattern expected. The fix is three general rules, not
+  a pattern per form. (1) Fold everything a reader would not see as different: soft hyphens
+  removed, middots and bullets read as dots, HTML space entities as spaces, and every Unicode
+  decimal digit (Arabic-Indic, Devanagari…) as a plain digit. (2) After a label, or in a table
+  column whose header is a label, ten digits count as well as eleven: a spreadsheet drops the
+  leading zero of everyone born on the 1st–9th. (3) Without a label, a *cluster* — digits on one
+  line joined by short gaps of anything that is not a letter — is masked when it holds exactly
+  eleven digits and passes the fødselsnummer check (both digits, and a possible date) or is
+  grouped 4+2+5 with a valid account check digit; twenty digits or more in a row are masked
+  outright. Because the cluster must be the whole run, a schedule row of dates and times is one
+  long cluster and is never cut into windows that might pass a check by chance. Measured on
+  300 000 generated payslip and schedule lines: 0 masked by mistake. The same run found 238 lines
+  the old card-number rule had been eating («2024 0615 2024», a year, a time, a year); grouped
+  card numbers now need their Luhn digit, which every real card has.
+  The wording now says what is true: the rest of the text — name, employer, pay, shifts — is sent;
+  an image is sent as it is and needs a yes for each image; what the provider does with the text
+  is not something this app controls.
+
 - **2026-09-21 — Masking happens inside the extraction function, not at the call site.**
   `extractStructured` masks the text itself before building the prompt, so there is no path
   to the API that skips it. A test asserts that a fødselsnummer and an account number in the

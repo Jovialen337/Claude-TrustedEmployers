@@ -70,8 +70,9 @@ export async function POST(request: Request) {
         {
           error:
             'Denne PDF-en ser ut til å være et skannet bilde uten tekst, så vi finner ingenting å lese ' +
-            'i den. Ta gjerne et skjermbilde eller et foto av siden og last opp det i stedet — eller ' +
-            'legg inn opplysningene selv.',
+            'i den. Det enkleste og tryggeste er å legge inn opplysningene selv. Et foto eller ' +
+            'skjermbilde av siden kan også leses, men et bilde kan vi ikke maskere: fødselsnummer og ' +
+            'kontonummer som synes på bildet, blir sendt med.',
         },
         { status: 422 },
       );
@@ -105,6 +106,13 @@ export async function POST(request: Request) {
     text = decodeTextBytes(bytes);
   }
 
+  // After an image, «Vi fant ingen fødselsnummer å fjerne» would read as «there were none».
+  // What is true is that nothing could be removed from the image itself.
+  const summary = (redactions: Parameters<typeof describeRedactions>[0]) =>
+    image !== undefined
+      ? 'Bildet ble sendt som det er. Vi kunne ikke fjerne noe fra selve bildet.'
+      : describeRedactions(redactions);
+
   const documentRef: DocumentRef = {
     docId: `doc-${Date.now()}`,
     docName: file.name,
@@ -134,7 +142,7 @@ export async function POST(request: Request) {
         contract,
         notes: outcome.notes,
         warnings,
-        redactionSummary: describeRedactions(outcome.redactions),
+        redactionSummary: summary(outcome.redactions),
         documentName: file.name,
         document: storedDocumentFrom({
           ref: documentRef,
@@ -153,7 +161,7 @@ export async function POST(request: Request) {
         payslip: payslipFromExtraction(outcome.data, documentRef),
         notes: outcome.notes,
         warnings,
-        redactionSummary: describeRedactions(outcome.redactions),
+        redactionSummary: summary(outcome.redactions),
         documentName: file.name,
         document: storedDocumentFrom({
           ref: documentRef,
@@ -173,7 +181,7 @@ export async function POST(request: Request) {
       shifts,
       notes: outcome.notes,
       warnings,
-      redactionSummary: describeRedactions(outcome.redactions),
+      redactionSummary: summary(outcome.redactions),
       documentName: file.name,
       document: storedDocumentFrom({
         ref: documentRef,

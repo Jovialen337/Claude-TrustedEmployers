@@ -338,7 +338,7 @@ export default function KontraktPage() {
           <Field label="Arbeidsgiver">
             <input type="text" value={form.employer} onChange={(e) => set('employer', e.target.value)} placeholder="For eksempel Kafé Nordlys AS" />
           </Field>
-          <Field label="Navnet ditt" help="Blir med i rapporten. Ingenting sendes noe sted.">
+          <Field label="Navnet ditt" help="Blir med i rapporten. Det du skriver her, sendes ikke noe sted.">
             <input type="text" value={form.employeeName} onChange={(e) => set('employeeName', e.target.value)} />
           </Field>
         </div>

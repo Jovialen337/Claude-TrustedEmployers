@@ -174,8 +174,8 @@ export default function InnstillingerPage() {
           <>
             <h3>Dokumenter vi har lest</h3>
             <p className="help">
-              Slik ble dokumentet lest — med fødselsnummer og kontonummer fjernet. Er det denne teksten
-              som er sendt til Claude, står det i teksten under.
+              Slik ble teksten i dokumentet lest, med fødselsnummer og kontonummer fjernet. Ble dokumentet
+              lest med Claude, er det denne teksten som ble sendt. Et bilde ble sendt som det var.
             </p>
             {workspace.documents.map((document) => (
               <details key={document.id} className="flag til_info" style={{ borderLeftColor: 'var(--border)' }}>

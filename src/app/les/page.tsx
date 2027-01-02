@@ -79,6 +79,8 @@ export default function LesPage() {
         return;
       }
       const result = payload as Proposal;
+      // One yes is for one image: the next one has to be agreed to again.
+      setAllowImage(false);
       setProposal(result);
       setDraftContract(result.contract ?? null);
       setDraftPayslip(result.payslip ?? null);
@@ -148,12 +150,19 @@ export default function LesPage() {
 
       <Notice kind="info" title="Slik behandles dokumentet">
         <ul className="small">
-          <li>Tekst hentes først ut av PDF-en lokalt på maskinen din.</li>
-          <li>Fødselsnummer og kontonummer fjernes før noe sendes.</li>
-          <li>Bare den maskerte teksten sendes til Claude, som henter ut felt — ingen vurderinger.</li>
-          <li>Ingenting lagres noe annet sted enn hos deg. {model ? `Modell: ${model}.` : ''}</li>
+          <li>Teksten hentes først ut av PDF-en eller tekstfila her på maskinen din.</li>
+          <li>Fødselsnummer og kontonummer fjernes fra teksten før den sendes.</li>
           <li>
-            Bilder og skjermbilder kan vi <strong>ikke</strong> maskere. Der må du godta det selv først.
+            Resten av teksten sendes til Claude, som bare henter ut felt, ingen vurderinger. Det betyr at
+            navnet ditt, arbeidsgiveren, lønna og vaktene dine blir sendt.
+          </li>
+          <li>
+            Bilder og skjermbilder kan vi <strong>ikke</strong> maskere. De sendes som de er, med det som
+            står på dem. Du må godta det for hvert bilde.
+          </li>
+          <li>
+            Det du har lagt inn, lagres bare her på maskinen din. Hva som skjer med teksten hos
+            leverandøren av Claude, styrer ikke denne appen. {model ? `Modell: ${model}.` : ''}
           </li>
         </ul>
       </Notice>
@@ -188,7 +197,7 @@ export default function LesPage() {
           <div className="inline-choice">
             <label>
               <input type="checkbox" checked={allowImage} onChange={(e) => setAllowImage(e.target.checked)} />
-              Jeg godtar at bilder sendes uten maskering
+              Jeg godtar at dette bildet sendes uten maskering
             </label>
           </div>
           {needsConsent ? (

@@ -184,7 +184,9 @@ const hostile: { navn: string; bytes: Uint8Array; hemmelig: string }[] = [
   // fjernet den ledende nullen; de er bare et nummer etter en etikett eller i en slik kolonne.
   { navn: 'fnr uten ledende null etter etikett', bytes: utf8(`Fødselsnummer: ${FNR.slice(1)}`), hemmelig: FNR.slice(1) },
   { navn: 'fnr uten ledende null i CSV-kolonne', bytes: utf8(`Navn;Fødselsnummer;Timer\nKari;${FNR.slice(1)};7,5`), hemmelig: FNR.slice(1) },
-  { navn: 'fnr 3-3-5 uten etikett', bytes: utf8('Ansatt 010 190 12345'), hemmelig: FNR },
+  // Uten etikett kreves kontrollsifrene, og dem har hvert ekte fødselsnummer. Nummeret er det
+  // syntetiske fra tests/mask.test.ts: riktige kontrollsifre, men måned 81, så det er ingens.
+  { navn: 'fnr 3-3-5 uten etikett', bytes: utf8('Ansatt 018 190 10001'), hemmelig: ['018', '190', '10001'].join('') },
   { navn: 'fnr med myk bindestrek', bytes: utf8('Fnr 010190\u00AD12345'), hemmelig: FNR },
   { navn: 'fnr med midtpunkt', bytes: utf8('Fnr 010190\u00B712345'), hemmelig: FNR },
   { navn: 'fnr over linjeskift med innrykk', bytes: utf8('Fnr 010190\n      12345'), hemmelig: FNR },
