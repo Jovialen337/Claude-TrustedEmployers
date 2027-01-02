@@ -95,6 +95,7 @@ export function contractFromExtraction(
     sundayWorkAgreement: existing?.sundayWorkAgreement ?? false,
     nightWorkAgreement: existing?.nightWorkAgreement ?? false,
     allmenngjortMinimumHourlyOre: existing?.allmenngjortMinimumHourlyOre ?? null,
+    allmenngjortMinimumFrom: existing?.allmenngjortMinimumFrom ?? null,
 
     jobTitle: extracted.jobTitle ?? existing?.jobTitle ?? null,
     workplace: extracted.workplace ?? existing?.workplace ?? null,

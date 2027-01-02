@@ -375,6 +375,23 @@ plus 1 488,75 kr in hours never given and 630,00 kr of feriepenger to check. ✔
 
 ## Contract first, for every rule
 
+- **2027-01-02 — A term without a date is the term now, and the form never invents one (K2-1,
+  B2-2, B2-8, B2-10).** The allmenngjort minimum now has its own «gjelder fra»
+  (`allmenngjortMinimumFrom`), shown in the form as soon as a minimum is typed. Only a payslip
+  whose whole period lies after that date can give a `sannsynlig_feil` with an amount. Before the
+  date, across it, or with no date at all, the flag is `bor_sjekkes` without an amount, and the
+  message says why and what to fill in. The rates are regulated every year, so the rate someone
+  looks up today says nothing about last year's payslips. Workspaces saved before the field
+  existed read as undated, so nothing starts applying backwards. An undated minimum never makes
+  a claim. This is stricter than the undated contract rate, which still claims when no later
+  payslip pays it. The difference is deliberate: the form tells people to look the minimum up
+  today, while the contract rate comes from their own contract. The contract form used to save a
+  blank «Lønna gjelder fra» on a first contract as the start date, so someone who had had a raise
+  got every earlier payslip measured against the new rate. A blank date is now saved as no date.
+  The help text says what the field does and what to write if the wage never changed. A failed
+  save names the field in the form's own words. The «rest is in the rate point» sentence in the
+  minimum flag now appears only when some line really was paid below the contract rate.
+
 - **2026-09-21 — The contract is the primary source for every threshold, and the law is the
   fallback.** `src/domain/thresholds.ts` resolves each threshold from the contract, dropping to
   the statutory value in `rules/no_default.json` only when the contract is silent. Every

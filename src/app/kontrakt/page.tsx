@@ -62,9 +62,24 @@ interface FormState {
   payDayOfMonth: string;
   industry: string;
   allmenngjortMinimum: string;
+  allmenngjortMinimumFrom: string;
   sundayWorkAgreement: boolean;
   nightWorkAgreement: boolean;
 }
+
+/** The form's own label for a contract field, so an error names the field it is about. */
+const FIELD_NAMES: Record<string, string> = {
+  startDate: 'Startdato i jobben',
+  endDate: 'Sluttdato',
+  wageFrom: 'Lønna gjelder fra',
+  allmenngjortMinimumFrom: 'Minstelønna gjelder fra',
+  employer: 'Arbeidsgiver',
+  stillingsprosent: 'Stillingsprosent',
+  fullTimeHoursPerWeek: 'Full stilling er (timer i uka)',
+  contractedHoursPerWeek: 'Avtalt arbeidstid',
+  wage: 'Lønn',
+  allmenngjortMinimumHourlyOre: 'Minstelønn i bransjen',
+};
 
 function emptyForm(): FormState {
   return {
@@ -101,6 +116,7 @@ function emptyForm(): FormState {
     payDayOfMonth: '',
     industry: '',
     allmenngjortMinimum: '',
+    allmenngjortMinimumFrom: '',
     sundayWorkAgreement: false,
     nightWorkAgreement: false,
   };
@@ -150,6 +166,7 @@ function toForm(contract: Contract): FormState {
       contract.allmenngjortMinimumHourlyOre === null
         ? ''
         : (contract.allmenngjortMinimumHourlyOre / 100).toFixed(2).replace('.', ','),
+    allmenngjortMinimumFrom: contract.allmenngjortMinimumFrom ?? '',
     sundayWorkAgreement: contract.sundayWorkAgreement,
     nightWorkAgreement: contract.nightWorkAgreement,
   };
@@ -243,16 +260,11 @@ export default function KontraktPage() {
       fullTimeHoursPerWeek: fullTime,
       contractedHoursPerWeek: contracted,
       wage: { kind: form.wageKind, amountOre: wageOre },
-      // A first contract's wage is the one in it, from its start. A wage changed later without
-      // a date is left undated, so earlier payslips are not measured against the new rate.
-      wageFrom:
-        form.wageFrom !== ''
-          ? form.wageFrom
-          : workspace.contract === null
-            ? form.startDate || null
-            : workspace.contract.wage.amountOre === wageOre && workspace.contract.wage.kind === form.wageKind
-              ? workspace.contract.wageFrom
-              : null,
+      // A blank date is saved as no date — never as the start date. Someone who has had a raise
+      // and types today's wage into a first contract would otherwise have every earlier payslip,
+      // correctly paid at the old rate, measured against the new one. Without a date the check
+      // asks about a lower rate instead of claiming it when a later payslip pays the new rate.
+      wageFrom: form.wageFrom !== '' ? form.wageFrom : null,
       tariffavtale: form.tariffavtale.trim() === '' ? null : form.tariffavtale.trim(),
       averagingAgreement: form.averagingAgreement,
       ...agreedValues,
@@ -268,6 +280,10 @@ export default function KontraktPage() {
       industry: form.industry.trim() === '' ? null : form.industry.trim(),
       allmenngjortMinimumHourlyOre:
         form.allmenngjortMinimum.trim() === '' ? null : parseKrInput(form.allmenngjortMinimum),
+      allmenngjortMinimumFrom:
+        form.allmenngjortMinimum.trim() === '' || form.allmenngjortMinimumFrom === ''
+          ? null
+          : form.allmenngjortMinimumFrom,
       sundayWorkAgreement: form.sundayWorkAgreement,
       nightWorkAgreement: form.nightWorkAgreement,
       maxOvertimeHoursPer4Weeks: workspace.contract?.maxOvertimeHoursPer4Weeks ?? null,
@@ -280,7 +296,16 @@ export default function KontraktPage() {
 
     const parsed = Contract.safeParse(candidate);
     if (!parsed.success) {
-      setError(`Kontrakten mangler noe: ${parsed.error.issues.map((issue) => issue.message).join(', ')}`);
+      setError(
+        `Sjekk ${parsed.error.issues
+          .map((issue) => {
+            const field = FIELD_NAMES[String(issue.path[0])];
+            // A date field left blank or half typed fails the format check; say what to do instead.
+            const what = issue.message.startsWith('Dato må') ? 'velg en dato' : issue.message.toLowerCase();
+            return field ? `«${field}»: ${what}` : issue.message;
+          })
+          .join('; ')}.`,
+      );
       return;
     }
 
@@ -387,7 +412,7 @@ export default function KontraktPage() {
 
         <Field
           label="Lønna gjelder fra"
-          help="Datoen denne lønna gjaldt fra, for eksempel datoen for siste lønnsøkning. Står det ikke noe her, vet vi ikke om lønnsslipper fra før en lønnsøkning skal ha samme sats, og spør heller enn å kreve."
+          help="Når fikk du denne lønna? Har du hatt samme lønn hele tida, skriv startdatoen din. Vet du ikke, la feltet stå tomt. Da regner vi ikke ut krav for lønnsslipper fra før en lønnsøkning, men ber deg sjekke dem."
         >
           <input type="date" value={form.wageFrom} onChange={(e) => set('wageFrom', e.target.value)} />
         </Field>
@@ -487,6 +512,14 @@ export default function KontraktPage() {
             <input type="text" inputMode="decimal" value={form.allmenngjortMinimum} onChange={(e) => set('allmenngjortMinimum', e.target.value)} placeholder="La stå tomt hvis du ikke vet" />
           </Field>
         </div>
+        {form.allmenngjortMinimum.trim() !== '' ? (
+          <Field
+            label="Minstelønna gjelder fra"
+            help="Datoen som står ved satsen på arbeidstilsynet.no. Satsene endres hvert år. Lønnsslipper fra før denne datoen regner vi ikke krav for, fordi en annen sats gjaldt da."
+          >
+            <input type="date" value={form.allmenngjortMinimumFrom} onChange={(e) => set('allmenngjortMinimumFrom', e.target.value)} />
+          </Field>
+        ) : null}
 
         <Field
           label="Er stillingen unntatt arbeidstidsreglene?"

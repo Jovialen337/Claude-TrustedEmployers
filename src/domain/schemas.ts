@@ -136,6 +136,12 @@ export const Contract = z.object({
 
   /* Minstelønn i allmenngjort bransje (allmenngjøringsloven) */
   allmenngjortMinimumHourlyOre: Ore.nonnegative().nullable().default(null),
+  /**
+   * The date the minimum above applies from. The rates are regulated every year, so a minimum
+   * without a date is the one that applies *now*, and says nothing about last year's payslips.
+   * Workspaces saved before this field existed read as null: undated, never applied backwards.
+   */
+  allmenngjortMinimumFrom: DateStr.nullable().default(null),
 
   /* Opplysninger arbeidsavtalen skal inneholde (AML § 14-6) */
   jobTitle: z.string().nullable().default(null),
@@ -182,6 +188,7 @@ export const NO_AGREED_TERMS = {
   sundayWorkAgreement: false,
   nightWorkAgreement: false,
   allmenngjortMinimumHourlyOre: null,
+  allmenngjortMinimumFrom: null,
 } as const;
 
 /** Contract details the law requires but that no rule computes with. */

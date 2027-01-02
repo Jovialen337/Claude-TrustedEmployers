@@ -218,7 +218,7 @@ describe('minstelønn (allmenngjøringsloven)', () => {
   it('krever differansen når timelønna er under satsen brukeren har lagt inn', () => {
     // 6 t jobbet, kontrakt 198,50 kr, minstelønn 220,00 kr -> 6 × 21,50 = 129,00 kr.
     const result = check({
-      contract: contract({ allmenngjortMinimumHourlyOre: 22000, industry: 'Servering' }),
+      contract: contract({ allmenngjortMinimumHourlyOre: 22000, allmenngjortMinimumFrom: '2026-01-01', industry: 'Servering' }),
       shifts: [shift('2026-08-17', '10:00', '16:00')],
       payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(6)])],
     });
@@ -239,6 +239,7 @@ describe('minstelønn (allmenngjøringsloven)', () => {
           stillingsprosent: 100,
           industry: 'Renhold',
           allmenngjortMinimumHourlyOre: 21500,
+          allmenngjortMinimumFrom: '2026-01-01',
           wage: { kind: 'hourly', amountOre: contractRate },
         }),
         shifts,
@@ -259,6 +260,72 @@ describe('minstelønn (allmenngjøringsloven)', () => {
     const both = run(22000, 21000);
     expect(both.totals.estimatedOwedOre).toBe(80000);
     expect(flagsFor(both, 'minimum_wage').filter((f) => f.amountOre !== null)).toHaveLength(0);
+  });
+
+  it('krever ikke årets minstelønn for fjorårets lønnsslipper (K2-1)', () => {
+    // Renhold: minstelønna var 226,00 i 2025 og 233,00 fra 1.1.2026. Arbeidsgiver betalte
+    // akkurat minstelønna hvert år. Brukeren legger inn dagens sats, slik skjemaet ber om.
+    const months = [
+      ['2025-11-01', '2025-11-30', 22600],
+      ['2025-12-01', '2025-12-31', 22600],
+      ['2026-01-01', '2026-01-31', 23300],
+    ] as const;
+    const shifts = months.flatMap(([start]) =>
+      ['03', '04', '05', '06', '07', '10', '11', '12'].map((d) => shift(`${start.slice(0, 8)}${d}`, '09:00', '16:30', { kind: 'jobbet' })),
+    );
+    const run = (from: string | null, janPaid = 23300, contractRate = 23300) =>
+      check({
+        contract: contract({
+          startDate: '2024-08-01',
+          stillingsprosent: 40,
+          industry: 'renhold',
+          allmenngjortMinimumHourlyOre: 23300,
+          allmenngjortMinimumFrom: from,
+          wage: { kind: 'hourly', amountOre: contractRate },
+          wageFrom: null,
+        }),
+        shifts,
+        payslips: months.map(([start, end, rate]) =>
+          payslip(start, end, [ordinaryLine(60, start.startsWith('2026') ? janPaid : rate)]),
+        ),
+      });
+    const claims = (result: ReturnType<typeof run>) =>
+      flagsFor(result, 'minimum_wage').filter((f) => f.severity === 'sannsynlig_feil');
+
+    // Med dato: 2025-slippene er fra før satsen, og blir spørsmål uten beløp.
+    const dated = run('2026-01-01');
+    expect(claims(dated)).toHaveLength(0);
+    const before = flagsFor(dated, 'minimum_wage').filter((f) => f.periodStart < '2026-01-01');
+    expect(before.map((f) => [f.severity, f.amountOre])).toEqual([
+      ['bor_sjekkes', null],
+      ['bor_sjekkes', null],
+    ]);
+    expect(before[0]!.message).toContain('gjelder fra 2026-01-01, etter denne perioden');
+    expect(dated.totals.estimatedOwedOre).toBe(0);
+    expect(dated.totals.toCheckOre).toBe(0);
+
+    // Uten dato: aldri et krav, og brukeren får vite hvorfor.
+    const undated = run(null);
+    expect(claims(undated)).toHaveLength(0);
+    expect(flagsFor(undated, 'minimum_wage').every((f) => f.amountOre === null)).toBe(true);
+    expect(flagsFor(undated, 'minimum_wage')[0]!.message).toContain('har ingen dato');
+
+    // Kontroll: januar 2026 betalt 226,00 med minstelønn 233,00 fra 1.1.2026 er et krav:
+    // 60 × 7,00 = 420,00 kr, krevd én gang. Kontrakten gir 226,00, så det er minstelønna som
+    // krever det.
+    const lowContract = run('2026-01-01', 22600, 22600);
+    expect(claims(lowContract).map((f) => [f.periodStart, f.amountOre])).toEqual([['2026-01-01', 42000]]);
+    expect(lowContract.totals.estimatedOwedOre).toBe(42000);
+  });
+
+  it('sier ikke at satspunktet har resten, når slippen betaler kontraktens sats (B2-8)', () => {
+    const result = check({
+      contract: contract({ allmenngjortMinimumHourlyOre: 22000, allmenngjortMinimumFrom: '2026-01-01', industry: 'Servering' }),
+      shifts: [shift('2026-08-17', '10:00', '16:00')],
+      payslips: [payslip(AUGUST.start, AUGUST.end, [ordinaryLine(6)])],
+    });
+    const flag = flagsFor(result, 'minimum_wage').find((f) => f.amountOre !== null)!;
+    expect(flag.message).not.toContain('står i punktet om timesats');
   });
 
   it('gjetter ingen sats, men sier hvor den finnes', () => {

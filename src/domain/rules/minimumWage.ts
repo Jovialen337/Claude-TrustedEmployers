@@ -10,7 +10,7 @@
  */
 import { lineHours } from '../aggregate';
 import { formatHours, formatKr, hoursTimesRate } from '../money';
-import type { Evidence, Flag } from '../schemas';
+import type { DateStr, Evidence, Flag } from '../schemas';
 import {
   BASE_RATE_CATEGORIES,
   buildFlag,
@@ -44,6 +44,21 @@ function industryLooksAllmenngjort(industry: string | null): boolean {
   if (industry === null) return false;
   const text = industry.toLowerCase();
   return ALLMENNGJORTE_INDUSTRIES.some((word) => text.includes(word));
+}
+
+/**
+ * Whether the minimum the user entered applied to a period, by the date it applies from.
+ * The same four answers as the contract rate (see contractRateStatus), for the same reason:
+ * the 2026 minimum measured against a 2025 payslip that paid the 2025 minimum is a claim for
+ * money nobody owes.
+ */
+type MinimumStatus = 'gjelder' | 'delvis' | 'for_satsen' | 'udatert';
+
+function minimumStatus(from: DateStr | null, start: DateStr, end: DateStr): MinimumStatus {
+  if (from === null) return 'udatert';
+  if (end < from) return 'for_satsen';
+  if (start < from) return 'delvis';
+  return 'gjelder';
 }
 
 export const minimumWage: RuleFn = (context: RuleContext): Flag[] => {
@@ -90,13 +105,17 @@ export const minimumWage: RuleFn = (context: RuleContext): Flag[] => {
       );
     }
 
+    const from = contract.allmenngjortMinimumFrom;
     for (const summary of context.summaries) {
+      const status = minimumStatus(from, summary.payslip.periodStart, summary.payslip.periodEnd);
       // Up to which rate the rate flag already claims for this period.
       const claimedUpTo = contractRateApplies(context, summary) ? context.hourlyRateOre : 0;
       const rows: Evidence[] = [];
       const workings: string[] = [];
       let amountOre = 0;
       let hours = 0;
+      // Whether some line was paid below the contract rate, so that a rate flag exists for it.
+      let belowContract = false;
       for (const line of summary.payslip.lines) {
         if (!BASE_RATE_CATEGORIES.includes(line.category)) continue;
         const paid = paidRateOre(line);
@@ -105,6 +124,7 @@ export const minimumWage: RuleFn = (context: RuleContext): Flag[] => {
         const floor = Math.max(paid, claimedUpTo);
         const perHour = minimum - floor;
         if (perHour <= tolerance) continue;
+        if (paid < claimedUpTo) belowContract = true;
         const lineAmount = hoursTimesRate(lineHoursPaid, perHour);
         amountOre += lineAmount;
         hours += lineHoursPaid;
@@ -113,11 +133,27 @@ export const minimumWage: RuleFn = (context: RuleContext): Flag[] => {
       }
       if (amountOre <= 0) continue;
 
+      const sure = status === 'gjelder';
+      const why: Record<Exclude<MinimumStatus, 'gjelder'>, string> = {
+        udatert:
+          `Minstelønna du har lagt inn, har ingen dato. Satsene reguleres hvert år, så den som gjelder ` +
+          `i dag, gjaldt kanskje ikke da. Skriv inn datoen satsen gjelder fra under Kontrakt, så ` +
+          `sjekker vi mot riktig sats. Til da regner vi ikke dette med i noe krav.`,
+        delvis:
+          `Minstelønna du har lagt inn, gjelder fra ${from}, midt i perioden. Hva minstelønna var før ` +
+          `den datoen, vet vi ikke, så vi regner ikke ut noe krav. Sjekk hvilken sats som gjaldt.`,
+        for_satsen:
+          `Minstelønna du har lagt inn, gjelder fra ${from}, etter denne perioden. Hvilken minstelønn ` +
+          `gjaldt da? Vi krever ingenting her før vi vet det.`,
+      };
+
       flags.push(
         buildFlag(context, {
           key: `under-minstelonn:${summary.payslip.id}`,
-          severity: 'sannsynlig_feil',
-          title: 'Betalt under minstelønna i bransjen',
+          severity: sure ? 'sannsynlig_feil' : 'bor_sjekkes',
+          title: sure
+            ? 'Betalt under minstelønna i bransjen'
+            : 'Betalt under minstelønna du har lagt inn — gjaldt en annen minstelønn da?',
           periodLabel: summary.label,
           periodStart: summary.payslip.periodStart,
           periodEnd: summary.payslip.periodEnd,
@@ -125,23 +161,26 @@ export const minimumWage: RuleFn = (context: RuleContext): Flag[] => {
             `I bransjer med allmenngjort tariffavtale gjelder en lovbestemt minstelønn for alle, uansett om ` +
             `arbeidsgiver er bundet av tariffavtalen. Du har lagt inn ${formatKr(minimum)} som minstelønn, ` +
             `og lønnsslippen betaler ${formatHours(hours)} under den. ` +
-            (claimedUpTo > 0 && claimedUpTo < minimum
+            (belowContract && claimedUpTo < minimum
               ? `Differansen opp til kontraktens ${formatKr(claimedUpTo)} står i punktet om timesats; her er ` +
                 `bare resten opp til minstelønna regnet med. `
               : '') +
-            `Sjekk gjeldende sats på arbeidstilsynet.no — satsene endres jevnlig, og det finnes egne ` +
-            `satser for alder, fagbrev og erfaring.`,
+            (sure
+              ? `Minstelønna du har lagt inn, gjelder fra ${from}, før denne perioden. `
+              : `For disse timene blir forskjellen ${formatKr(amountOre)}. ${why[status as Exclude<MinimumStatus, 'gjelder'>]} `) +
+            `Sjekk satsen på arbeidstilsynet.no. Det finnes egne satser for alder, fagbrev og erfaring.`,
           evidence: [
             ev('Minstelønn du har lagt inn', formatKr(minimum)),
+            ev('Minstelønna gjelder fra', from ?? 'Ingen dato oppgitt'),
             ev('Timelønn i kontrakten', formatKr(context.hourlyRateOre)),
             ...rows,
             ev('Bransje', contract.industry ?? 'Ikke oppgitt'),
           ],
           calculation: {
             expression: `${workings.join(' + ')} = ${formatKr(amountOre)}`,
-            resultOre: amountOre,
+            resultOre: sure ? amountOre : null,
           },
-          amountOre,
+          amountOre: sure ? amountOre : null,
           documentRefs: [...refsFromSummary(summary), ...contractRef(context)],
         }),
       );
